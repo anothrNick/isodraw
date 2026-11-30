@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy policy · IsoDraw</title>
+    <meta name="description" content="What IsoDraw collects, why, who processes it, and how to have it deleted." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="canonical" href="https://isodraw.app/privacy" />
+    <meta name="theme-color" content="#2563eb" />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --fg: #0f172a;
+        --muted: #475569;
+        --line: #e2e8f0;
+        --accent: #2563eb;
+        --code: #f1f5f9;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1120;
+          --fg: #e2e8f0;
+          --muted: #94a3b8;
+          --line: #1e293b;
+          --accent: #60a5fa;
+          --code: #1e293b;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.65 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+      header { display: flex; align-items: center; gap: 8px; margin-bottom: 32px; }
+      header a { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 600; text-decoration: none; }
+      h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+      h2 { font-size: 1.25rem; margin: 40px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+      h3 { font-size: 1rem; margin: 24px 0 4px; }
+      p, ul { margin: 8px 0; }
+      ul { padding-left: 1.25rem; }
+      li { margin: 4px 0; }
+      a { color: var(--accent); }
+      .muted { color: var(--muted); }
+      code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+      table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.95rem; }
+      th, td { text-align: left; vertical-align: top; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); }
+      th { font-weight: 600; }
+      .table-wrap { overflow-x: auto; }
+      footer { margin-top: 48px; color: var(--muted); font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/"><img src="/favicon.svg" alt="" width="22" height="22" />IsoDraw</a>
+      </header>
+
+      <h1>Privacy policy</h1>
+      <p class="muted">Last updated 30 November 2026</p>
+
+      <p>
+        IsoDraw (“IsoDraw”, “we”) is a tool for drawing and documenting software architecture diagrams, at
+        <a href="https://isodraw.app">isodraw.app</a>, through the <code>isodraw</code> command line tool, and as an MCP
+        connector for AI apps such as Claude. This policy says what we collect, why, who processes it for us, and how to
+        have it deleted. The short version: we collect what we need to run your account and keep your diagrams, we don't
+        sell it, we don't show ads, and we don't use your content to train AI models.
+      </p>
+
+      <h2>What we collect</h2>
+
+      <h3>Your account</h3>
+      <ul>
+        <li>Your email address and the password you sign in with. Passwords are handled by Amazon Cognito; we never see or store them.</li>
+        <li>Your name or handle, if you give one, and the workspaces you belong to and your role in each.</li>
+        <li>Invites you send: the invited email address, until the invite is accepted or expires.</li>
+      </ul>
+
+      <h3>What you make</h3>
+      <ul>
+        <li>Your diagrams, their docs, images you upload into them, and earlier versions of each diagram.</li>
+        <li>API tokens you create for the CLI, scripts or CI (we store a hash, not the token itself), and connections you approve for AI apps.</li>
+      </ul>
+
+      <h3>Payments</h3>
+      <p>
+        If you buy a plan, Stripe handles the payment. We receive a record of the purchase (what was bought, when, the amount,
+        and Stripe's customer and payment ids) but never your card details.
+      </p>
+
+      <h3>Technical data</h3>
+      <ul>
+        <li>A session cookie that keeps you signed in, and a short-lived cookie used only while you sign in. We use no advertising or tracking cookies and no third-party analytics.</li>
+        <li>Your IP address, used briefly in memory to rate-limit sign-in and similar requests, and in our hosting providers' standard request and error logs.</li>
+        <li>Your browser's local storage keeps small preferences (like grid or list view) and, in the Playground, your one diagram. Playground diagrams stay on your device and are not sent to us unless you sign up and save them.</li>
+        <li>A log of administrative actions in workspaces (for example, members added or removed), kept for security and support.</li>
+      </ul>
+
+      <h2>The MCP connector and AI apps</h2>
+      <p>
+        When you connect IsoDraw to an AI app such as Claude or ChatGPT (at <code>https://isodraw.app/mcp</code>), you sign in
+        to IsoDraw and approve the connection. The app then gets a token that acts for you in the workspaces you can use, and
+        it can be revoked at any time from your API tokens page.
+      </p>
+      <ul>
+        <li><strong>What we receive:</strong> only the tool calls the AI app makes, such as “list my diagrams”, “describe this diagram” or “add these components”, with the details needed to carry them out. We don't receive your conversation with the AI app beyond what the app puts into those calls.</li>
+        <li><strong>What we do with it:</strong> carry out the call against your diagrams. Changes are saved as new diagram versions, like edits in the editor. We don't keep a separate record of the calls or their contents beyond normal request and error logs.</li>
+        <li><strong>What the AI app receives:</strong> the results of those calls, such as diagram outlines, docs text and links to pictures. What the AI app does with them is covered by that app's own privacy policy (for Claude, Anthropic's).</li>
+        <li><strong>Preview pictures:</strong> some results include a signed link to a picture of a diagram so it can be shown in the chat. Anyone with that link can view that picture until it expires, seven days after it is made.</li>
+        <li><strong>No training:</strong> we don't use your diagrams, docs or tool calls to train AI models, and we don't share them with AI providers ourselves.</li>
+      </ul>
+
+      <h2>How we use it</h2>
+      <ul>
+        <li>To provide IsoDraw: sign you in, save and show your diagrams, share them with your workspace, and answer the CLI and AI apps you connect.</li>
+        <li>To send account email: sign-up codes, password resets, invites and receipts. We don't send marketing email without asking.</li>
+        <li>To keep the service secure and working: rate limits, abuse prevention, debugging and support.</li>
+        <li>To take payments and meet legal and tax obligations.</li>
+      </ul>
+      <p>We don't sell or rent personal data, and we don't use it for advertising.</p>
+
+      <h2>Who processes it for us</h2>
+      <p>We use these providers to run IsoDraw. Each gets only what it needs for its part.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Provider</th><th>What for</th><th>Where</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Cloudflare</td><td>Hosting the web app, the MCP endpoint and preview pictures; DNS and network</td><td>Global edge network</td></tr>
+            <tr><td>Fly.io</td><td>Running the API and its Postgres database</td><td>United States</td></tr>
+            <tr><td>Tigris</td><td>Object storage for uploaded files </td><td>United States</td></tr>
+            <tr><td>Amazon Web Services (Cognito, SES)</td><td>Accounts and sign-in; sending account email</td><td>United States</td></tr>
+            <tr><td>Stripe</td><td>Payments</td><td>United States</td></tr>
+            <tr><td>jsDelivr</td><td>Serving icon sets to your browser when you open them in the editor (your browser contacts it directly)</td><td>Global CDN</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        We may also disclose information if the law requires it, or to protect the rights and safety of our users or IsoDraw.
+        If IsoDraw is ever sold or merged, this policy continues to apply to data collected under it, and we'll tell you before
+        anything changes.
+      </p>
+
+      <h2>Sharing inside IsoDraw</h2>
+      <p>
+        Diagrams belong to a workspace. Everyone in that workspace can see them, according to their role. A diagram is
+        visible outside the workspace only through a link you or a member creates, such as a preview picture link.
+      </p>
+
+      <h2>How long we keep it</h2>
+      <ul>
+        <li>Your account and diagrams: for as long as you keep them. Deleted diagrams and their versions are removed from the database; copies in backups are removed as those backups expire.</li>
+        <li>Sign-in codes, invites and AI app authorization codes: until used or expired (authorization codes last ten minutes).</li>
+        <li>Purchase records: as long as tax and accounting law requires.</li>
+        <li>Hosting providers' request logs: according to their standard retention, typically days to weeks.</li>
+      </ul>
+
+      <h2>Your choices and rights</h2>
+      <ul>
+        <li><strong>See and export:</strong> you can view your diagrams and docs, and export them from the editor or the CLI, at any time.</li>
+        <li><strong>Correct:</strong> email us to change the details on your account.</li>
+        <li><strong>Revoke access:</strong> remove API tokens and AI app connections from your API tokens page. You can also remove the connector in the AI app.</li>
+        <li><strong>Delete:</strong> email us to delete your account and the workspaces you own, with their diagrams, images and tokens. We'll confirm when it's done.</li>
+        <li>Depending on where you live (for example under the GDPR or CCPA), you may have further rights, such as to object to processing or to complain to a data protection authority. Email us and we'll help.</li>
+      </ul>
+
+      <h2>Security</h2>
+      <p>
+        Traffic is encrypted with HTTPS. Passwords are handled by Amazon Cognito, API tokens are stored as hashes, and access to
+        production systems is limited. No system is perfectly secure; if a breach affects your data, we'll tell you promptly.
+      </p>
+
+      <h2>Children</h2>
+      <p>IsoDraw is not meant for children under 16, and we don't knowingly collect their data.</p>
+
+      <h2>Changes</h2>
+      <p>
+        If we change this policy, we'll update the date above. For significant changes, we'll also tell signed-in users in
+        the app or by email before they take effect.
+      </p>
+
+      <h2>Contact</h2>
+      <p>Questions, requests or concerns: <a href="mailto:hello@isodraw.app">hello@isodraw.app</a>.</p>
+
+      <footer><a href="/">isodraw.app</a></footer>
+    </main>
+  </body>
+</html>

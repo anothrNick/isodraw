@@ -603,6 +603,9 @@ function Footer() {
             <GitHubIcon className="size-3.5" />
             GitHub
           </a>
+          <a href="/privacy" className="hover:text-foreground">
+            Privacy
+          </a>
           <a className="hover:text-foreground" {...linkProps('/login')}>
             Sign in
           </a>
