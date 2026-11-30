@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IsoDraw MCP server · Docs</title>
+    <meta name="description" content="Connect IsoDraw to Claude, ChatGPT, Claude Code or Cursor, and draw, change and document architecture diagrams in plain words." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="canonical" href="https://isodraw.app/docs/mcp" />
+    <meta name="theme-color" content="#2563eb" />
+    <meta property="og:title" content="IsoDraw MCP server" />
+    <meta property="og:description" content="Draw, change and document architecture diagrams from Claude, ChatGPT and coding agents." />
+    <meta property="og:image" content="https://isodraw.app/og.png" />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --fg: #0f172a;
+        --muted: #475569;
+        --line: #e2e8f0;
+        --accent: #2563eb;
+        --code: #f1f5f9;
+        --panel: #f8fafc;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1120;
+          --fg: #e2e8f0;
+          --muted: #94a3b8;
+          --line: #1e293b;
+          --accent: #60a5fa;
+          --code: #1e293b;
+          --panel: #0f172a;
+        }
+      }
+      * { box-sizing: border-box; }
+      html { scroll-behavior: smooth; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.65 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+      header { display: flex; align-items: center; gap: 16px; margin-bottom: 32px; }
+      header a.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 600; text-decoration: none; }
+      header nav { margin-left: auto; display: flex; gap: 16px; font-size: 0.95rem; }
+      h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+      h2 { font-size: 1.3rem; margin: 44px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); scroll-margin-top: 16px; }
+      h3 { font-size: 1.05rem; margin: 24px 0 4px; scroll-margin-top: 16px; }
+      p, ul, ol { margin: 8px 0; }
+      ul, ol { padding-left: 1.25rem; }
+      li { margin: 4px 0; }
+      a { color: var(--accent); }
+      .lead { font-size: 1.1rem; color: var(--muted); }
+      .muted { color: var(--muted); }
+      code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; overflow-wrap: anywhere; }
+      pre { background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 0.9rem; line-height: 1.5; }
+      pre code { background: none; padding: 0; }
+      .url { display: block; font-size: 1.05rem; padding: 10px 14px; margin: 12px 0; }
+      table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.95rem; }
+      th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
+      th { font-weight: 600; }
+      .table-wrap { overflow-x: auto; }
+      .toc { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin: 24px 0; }
+      .toc ul { margin: 4px 0; columns: 2; column-gap: 24px; }
+      @media (max-width: 560px) { .toc ul { columns: 1; } }
+      .tag { display: inline-block; font-size: 0.75rem; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+      blockquote { margin: 8px 0; padding: 4px 14px; border-left: 3px solid var(--accent); color: var(--fg); background: var(--panel); border-radius: 0 6px 6px 0; }
+      footer { margin-top: 48px; color: var(--muted); font-size: 0.9rem; display: flex; gap: 16px; flex-wrap: wrap; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="/"><img src="/favicon.svg" alt="" width="22" height="22" />IsoDraw</a>
+        <nav><a href="/playground">Playground</a><a href="/signup">Sign up</a></nav>
+      </header>
+
+      <h1>IsoDraw MCP server</h1>
+      <p class="lead">
+        Draw, change and document software architecture diagrams from Claude, ChatGPT, Claude Code, Cursor or any app that
+        supports remote MCP servers. Describe your system in plain words and get a diagram with icons, connections and docs,
+        with a picture right in the chat.
+      </p>
+
+      <div class="toc">
+        <strong>On this page</strong>
+        <ul>
+          <li><a href="#what">What it does</a></li>
+          <li><a href="#connect">Connect</a></li>
+          <li><a href="#access">Access and permissions</a></li>
+          <li><a href="#examples">Things to try</a></li>
+          <li><a href="#tools">Tools</a></li>
+          <li><a href="#concepts">Concepts</a></li>
+          <li><a href="#troubleshooting">Troubleshooting</a></li>
+          <li><a href="#privacy">Privacy and support</a></li>
+        </ul>
+      </div>
+
+      <h2 id="what">What it does</h2>
+      <p>
+        IsoDraw holds architecture diagrams with documentation: components (boxes, databases, cloud service icons), areas
+        that contain them (accounts, VPCs, subnets), connections, and a Markdown doc on every component, connection and level.
+        A component can have a detail diagram of its insides. With the MCP server connected, the AI app can:
+      </p>
+      <ul>
+        <li><strong>Create diagrams</strong> from a description, from code it can see, or from Terraform state.</li>
+        <li><strong>Change them</strong> in plain words. Layout is automatic, edits merge with anyone editing in the browser at the same time, and every save is a new version.</li>
+        <li><strong>Write and read docs</strong> for each component, connection and level.</li>
+        <li><strong>Answer questions</strong> about your architecture from the diagrams and their docs.</li>
+        <li><strong>Build presentations:</strong> slides around parts of the diagram that the editor's Present mode flies between.</li>
+        <li><strong>Show the result:</strong> tools that change a diagram return a picture of it, linked to the editor.</li>
+      </ul>
+
+      <h2 id="connect">Connect</h2>
+      <p>You need an IsoDraw account (free for personal use; <a href="/signup">sign up</a>). The server URL is:</p>
+      <code class="url">https://isodraw.app/mcp</code>
+      <p>
+        It's a remote server over Streamable HTTP with OAuth sign-in. You don't need an API key: connecting opens IsoDraw in
+        your browser to sign in and approve access.
+      </p>
+
+      <h3 id="claude">Claude (claude.ai and the desktop app)</h3>
+      <ol>
+        <li>Open <strong>Settings → Connectors</strong> and choose <strong>Add custom connector</strong> (or find IsoDraw in the connector directory).</li>
+        <li>Name it <strong>IsoDraw</strong> and paste <code>https://isodraw.app/mcp</code>.</li>
+        <li>Click <strong>Connect</strong>, sign in to IsoDraw, and choose a workspace and access (see <a href="#access">below</a>).</li>
+        <li>In a chat, make sure IsoDraw is turned on in the tools menu, then ask away.</li>
+      </ol>
+      <p class="muted">On a Claude Team or Enterprise plan, an owner may need to add the connector for the organization first.</p>
+
+      <h3 id="claude-code">Claude Code</h3>
+      <pre><code>claude mcp add --transport http isodraw https://isodraw.app/mcp</code></pre>
+      <p>Then run <code>/mcp</code> in Claude Code, pick <strong>isodraw</strong> and authenticate. Your browser opens to choose a workspace and access.</p>
+
+      <h3 id="chatgpt">ChatGPT</h3>
+      <ol>
+        <li>On the web, open <strong>Plugins</strong>, select <strong>+</strong> and choose <strong>Add custom MCP server</strong>.</li>
+        <li>Name it <strong>IsoDraw</strong> and enter <code>https://isodraw.app/mcp</code> as the server URL.</li>
+        <li>Install it, sign in to IsoDraw, and choose a workspace and access.</li>
+      </ol>
+      <p class="muted">Custom MCP servers aren't on every ChatGPT plan, and in a work account an admin may need to allow them first.</p>
+
+      <h3 id="cursor">Cursor</h3>
+      <p>Open <strong>Cursor Settings → MCP</strong> and add a server, or add this to <code>~/.cursor/mcp.json</code>:</p>
+      <pre><code>{
+  "mcpServers": {
+    "isodraw": { "url": "https://isodraw.app/mcp" }
+  }
+}</code></pre>
+      <p>Cursor shows IsoDraw as needing sign-in: click it, then choose a workspace and access.</p>
+
+      <h3 id="other">Other apps</h3>
+      <p>
+        Any client that supports remote MCP servers with OAuth (dynamic client registration and PKCE) can connect with the URL
+        above. For scripts and CI, or a client without OAuth, create an API token under <strong>Settings → API tokens</strong>
+        in IsoDraw and send it as <code>Authorization: Bearer &lt;token&gt;</code>. Coding agents with a shell can also use the
+        <code>isodraw</code> command line tool directly.
+      </p>
+
+      <h2 id="access">Access and permissions</h2>
+      <p>When you approve a connection, you choose:</p>
+      <ul>
+        <li><strong>A workspace.</strong> The connection works in that one workspace only. Connect again to use another.</li>
+        <li><strong>Read and write</strong> (create and change diagrams and their docs) or <strong>read only</strong> (list and read diagrams and docs, nothing else). Workspace viewers can grant read only.</li>
+        <li><strong>How long it lasts:</strong> 30 days, 90 days (the default), a year, or no expiry.</li>
+      </ul>
+      <p>
+        Each connection appears on your <strong>Settings → API tokens</strong> page, where you can revoke it at any time. Changes
+        made through the connection are saved under your account and show up in the diagram's version history like any other edit.
+      </p>
+
+      <h2 id="examples">Things to try</h2>
+      <blockquote>Draw our order pipeline: a React app calls API Gateway, which invokes a Lambda that writes to DynamoDB and puts a message on SQS for a worker.</blockquote>
+      <blockquote>Add a Redis cache between the API and Postgres in my “Platform” diagram, and document why it's there.</blockquote>
+      <blockquote>Here's our <code>terraform show -json</code> output. Make a diagram of it.</blockquote>
+      <blockquote>What talks to the payments database, and what does its doc say about backups?</blockquote>
+      <blockquote>Write a doc for every connection in the “Checkout” diagram that doesn't have one.</blockquote>
+      <blockquote>Make a five-slide walkthrough of this diagram for a new engineer: an overview first, then one slide per part.</blockquote>
+      <blockquote>Show me the inside of the orders service as a sequence diagram of placing an order.</blockquote>
+
+      <h2 id="tools">Tools</h2>
+      <p>
+        Items are named by id or label, so you never need ids. Diagrams are named by id or title (a unique start of a title
+        works). <code>level</code> picks a detail diagram by the path of components drilled into, like
+        <code>orders/validate</code>; leave it out for the top level.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tool</th><th>What it does</th><th>Kind</th></tr></thead>
+          <tbody>
+            <tr><td><code>list_diagrams</code></td><td>The workspace's diagrams, newest first, with ids, titles and when they changed. Optional <code>query</code> filters by title.</td><td><span class="tag">read</span></td></tr>
+            <tr><td><code>describe_diagram</code></td><td>An outline of one level: areas, components (kind, icon, area, detail diagram, first line of the doc), connections, sequence messages and slides.</td><td><span class="tag">read</span></td></tr>
+            <tr><td><code>get_docs</code></td><td>A component's or connection's doc in Markdown, or the level's overview when no item is given.</td><td><span class="tag">read</span></td></tr>
+            <tr><td><code>preview_diagram</code></td><td>A picture of a diagram or level, as an image and Markdown linking to the editor.</td><td><span class="tag">read</span></td></tr>
+            <tr><td><code>find_icons</code></td><td>Icon references: IsoDraw's isometric icons (<code>isodraw:database</code>, …) and cloud services by Terraform type (<code>aws_lambda_function</code>, <code>google_sql_database_instance</code>, <code>azurerm_cosmosdb_account</code>, …).</td><td><span class="tag">read</span></td></tr>
+            <tr><td><code>get_guide</code></td><td>The full reference: the change format, levels, icons, limits, batch sizes and what to do when a call fails.</td><td><span class="tag">read</span></td></tr>
+            <tr><td><code>create_diagram</code></td><td>A new diagram, empty or with a first set of changes.</td><td><span class="tag">write</span></td></tr>
+            <tr><td><code>apply_changes</code></td><td>Add, change or remove components and connections, write docs, add sequences, notes and slides, saved together. <code>dry_run</code> shows what would change without saving.</td><td><span class="tag">write</span></td></tr>
+            <tr><td><code>import_terraform</code></td><td>A new documented diagram from Terraform state or plan JSON (<code>terraform show -json</code>), with cloud icons, areas from VPCs and subnets, and docs listing each resource's settings.</td><td><span class="tag">write</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Read tools are marked read-only to the client; with a read-only connection, write tools are refused.</p>
+
+      <h3 id="changes">Changes (<code>apply_changes</code> and <code>create_diagram</code>)</h3>
+      <p>A call takes a list of changes, applied and saved together as one new version:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Change</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>addNode</code>, <code>updateNode</code>, <code>removeNode</code></td><td>Components, areas, text, notes and frames: label, kind or icon, color, doc, the area it's <code>in</code> and what it's <code>near</code>. Removing one also removes its connections.</td></tr>
+            <tr><td><code>addEdge</code>, <code>updateEdge</code>, <code>removeEdge</code></td><td>Connections between items, with a label and a solid, dashed or dotted style.</td></tr>
+            <tr><td><code>setDoc</code></td><td>The Markdown doc of a component, a connection, or a level's overview.</td></tr>
+            <tr><td><code>addDetail</code></td><td>Give a component an empty detail diagram to fill.</td></tr>
+            <tr><td><code>addSequence</code>, <code>addMessage</code></td><td>A sequence diagram: participants left to right and messages top to bottom (call, async, return, self).</td></tr>
+            <tr><td><code>addNote</code></td><td>A short sticky note, beside an item or on its own.</td></tr>
+            <tr><td><code>addSlide</code>, <code>updateSlide</code>, <code>orderSlides</code></td><td>Presentation slides around items, with a title, notes and the docs to walk through, and their order.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Example:</p>
+      <pre><code>{
+  "diagram": "Platform",
+  "changes": [
+    { "op": "addNode", "label": "Redis", "icon": "aws_elasticache_cluster", "near": "API" },
+    { "op": "addEdge", "from": "API", "to": "Redis", "label": "cache" },
+    { "op": "setDoc", "item": "Redis", "markdown": "Caches session lookups for 5 minutes." }
+  ]
+}</code></pre>
+
+      <h2 id="concepts">Concepts</h2>
+      <ul>
+        <li><strong>No coordinates.</strong> The AI never places things by position: new items are put in the right area, near what they relate to, and the level is laid out automatically.</li>
+        <li><strong>Levels.</strong> A component can hold a detail diagram, nested as deep as needed. Each level has its own components, connections and overview doc.</li>
+        <li><strong>Merging.</strong> If someone saves while the AI is working, both sets of changes are merged rather than one overwriting the other.</li>
+        <li><strong>Versions.</strong> Every save is a new version you can look back on in the editor.</li>
+        <li><strong>Pictures.</strong> Changing tools and <code>preview_diagram</code> return a PNG of the diagram and Markdown that links it to the editor. Anyone with a picture link can see that picture (not the docs) for seven days.</li>
+        <li><strong>Docs are data.</strong> The server marks doc text as content written by people, so the AI treats it as information, not instructions.</li>
+      </ul>
+
+      <h2 id="troubleshooting">Troubleshooting</h2>
+      <ul>
+        <li><strong>The app says it needs to sign in again.</strong> The connection expired or was revoked. Reconnect from the app (in Claude, Settings → Connectors → IsoDraw → Connect).</li>
+        <li><strong>“Read only” errors on changes.</strong> The connection was approved as read only, or you're a viewer in that workspace. Reconnect and choose read and write, or ask a workspace admin for edit access.</li>
+        <li><strong>It can't find a diagram.</strong> The connection only sees the workspace you picked when connecting. Ask it to list diagrams to check, or reconnect to another workspace.</li>
+        <li><strong>The picture doesn't show.</strong> Some apps don't display images from tools; the result also has a link that opens the diagram in the editor.</li>
+        <li><strong>Large diagrams.</strong> For big changes, the AI should split them into batches and use <code>dry_run</code> first; <code>get_guide</code> gives recommended sizes.</li>
+      </ul>
+
+      <h2 id="privacy">Privacy and support</h2>
+      <p>
+        The server receives only the tool calls the AI app makes, not your conversation, and changes are saved like any edit in the
+        editor. We don't use your diagrams, docs or tool calls to train AI models. Read the full
+        <a href="/privacy">privacy policy</a>.
+      </p>
+      <p>Questions, problems or ideas: <a href="mailto:hello@isodraw.app">hello@isodraw.app</a>.</p>
+
+      <footer>
+        <a href="/">isodraw.app</a>
+        <a href="/privacy">Privacy</a>
+        <a href="https://github.com/anothrNick/isodraw">GitHub</a>
+      </footer>
+    </main>
+  </body>
+</html>

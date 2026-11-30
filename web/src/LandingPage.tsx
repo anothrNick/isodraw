@@ -603,6 +603,9 @@ function Footer() {
             <GitHubIcon className="size-3.5" />
             GitHub
           </a>
+          <a href="/docs/mcp" className="hover:text-foreground">
+            MCP docs
+          </a>
           <a href="/privacy" className="hover:text-foreground">
             Privacy
           </a>
