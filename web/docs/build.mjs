@@ -21,6 +21,20 @@ const out = here('../public/docs/');
 const nav = JSON.parse(readFileSync(here('./nav.json'), 'utf8'));
 const SITE = 'https://isodraw.app';
 
+// A WebP's pixel size, read from its header, so each screenshot reserves its
+// space (and shows a skeleton) before it loads.
+const webpSize = (file) => {
+  const b = readFileSync(file);
+  const kind = b.toString('ascii', 12, 16);
+  if (kind === 'VP8X') return [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)];
+  if (kind === 'VP8 ') return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+  if (kind === 'VP8L') {
+    const bits = b.readUInt32LE(21);
+    return [1 + (bits & 0x3fff), 1 + ((bits >> 14) & 0x3fff)];
+  }
+  return null;
+};
+
 const escape = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const slugify = (s) =>
   s
@@ -55,8 +69,11 @@ function render(md) {
         return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true">#</a>${text}</h${depth}>\n`;
       },
       image({ href: src, title, text }) {
-        const url = /^(https?:)?\//.test(src) ? src : `/docs/images/${src}`;
-        return `<figure class="shot"><img src="${url}" alt="${escape(text)}" loading="lazy" decoding="async" />${title ? `<figcaption>${title}</figcaption>` : ''}</figure>`;
+        const local = !/^(https?:)?\//.test(src);
+        const url = local ? `/docs/images/${src}` : src;
+        const size = local && src.endsWith('.webp') ? webpSize(here(`./images/${src}`)) : null;
+        const dims = size ? ` width="${size[0]}" height="${size[1]}"` : '';
+        return `<figure class="shot"><div class="shot-frame"><img src="${url}" alt="${escape(text)}"${dims} loading="lazy" decoding="async" /></div>${title ? `<figcaption>${title}</figcaption>` : ''}</figure>`;
       },
       paragraph({ tokens }) {
         // A paragraph that is only an image renders as just the figure.
@@ -160,7 +177,7 @@ function page(p, i) {
 <meta property="og:title" content="${escape(p.title)}" />
 <meta property="og:description" content="${escape(p.description ?? '')}" />
 <meta property="og:image" content="${SITE}/og.png" />
-<script>try{var t=localStorage.getItem('docs-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>document.documentElement.classList.add('js');try{var t=localStorage.getItem('docs-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="/docs/docs.css" />
 </head>
 <body>

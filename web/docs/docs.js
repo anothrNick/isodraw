@@ -13,7 +13,15 @@
     store.set('docs-theme', root.dataset.theme);
   });
 
-  // Phone menu.
+  // Screenshots: drop the skeleton once each one loads (or fails, to show the alt text).
+  document.querySelectorAll('.shot-frame').forEach((frame) => {
+    const img = frame.querySelector('img');
+    const done = () => frame.classList.add('loaded');
+    if (img.complete) done();
+    else { img.addEventListener('load', done); img.addEventListener('error', done); }
+  });
+
+    // Phone menu.
   const menu = document.querySelector('.menu');
   menu?.addEventListener('click', () => {
     const open = document.body.classList.toggle('nav-open');

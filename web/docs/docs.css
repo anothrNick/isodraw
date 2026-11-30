@@ -201,7 +201,12 @@ h1 { margin: 0; font-size: 2.1rem; line-height: 1.2; letter-spacing: -0.02em; }
 .prose tr:last-child td { border-bottom: 0; }
 
 .shot { margin: 24px 0; }
-.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); background: var(--bg-soft); }
+.shot-frame { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); background: var(--bg-soft); }
+.shot img { display: block; width: 100%; height: auto; transition: opacity 0.3s ease; }
+/* Skeleton: a shimmer fills the frame until the screenshot loads (with scripts on). */
+.js .shot-frame:not(.loaded)::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, var(--line) 50%, transparent 70%) var(--bg-soft); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.js .shot-frame:not(.loaded) img { opacity: 0; }
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 .shot figcaption { margin-top: 10px; text-align: center; font-size: 0.85rem; color: var(--muted); }
 
 .callout { display: flex; gap: 12px; margin: 20px 0; padding: 12px 16px; border: 1px solid; border-radius: 12px; }
@@ -275,4 +280,5 @@ h1 { margin: 0; font-size: 2.1rem; line-height: 1.2; letter-spacing: -0.02em; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
+  .js .shot-frame:not(.loaded)::before { animation: none; }
 }
