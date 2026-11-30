@@ -1,0 +1,9 @@
+[
+  { "group": "Getting started", "pages": ["index", "quickstart", "playground"] },
+  { "group": "The editor", "pages": ["editor", "drawing", "views", "detail-diagrams", "sequence-diagrams", "shortcuts"] },
+  { "group": "Documentation", "pages": ["writing-docs", "docs-site"] },
+  { "group": "Presenting", "pages": ["presentations"] },
+  { "group": "Share and export", "pages": ["sharing", "export", "terraform"] },
+  { "group": "Workspaces", "pages": ["workspaces", "plans"] },
+  { "group": "AI and automation", "pages": ["mcp", "cli", "api-tokens"] }
+]

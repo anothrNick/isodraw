@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronsUpDown, Infinity as InfinityIcon, KeyRound, Loader2, LogOut, Monitor, Moon, Plus, ShieldCheck, Sparkles, Sun, Users } from 'lucide-react';
+import { BookOpen, ChevronsUpDown, Infinity as InfinityIcon, KeyRound, Loader2, LogOut, Monitor, Moon, Plus, ShieldCheck, Sparkles, Sun, Users } from 'lucide-react';
 import { ApiError, api, signIn, type Org, type User } from './api';
 import { AuthPages } from './AuthPages';
 import { CliLoginPage } from './CliLoginPage';
@@ -271,6 +271,13 @@ function UserMenu({ user, admin }: { user: User; admin: boolean }) {
         <DropdownMenuItem onSelect={() => navigate('/settings/tokens')}>
           <KeyRound />
           API tokens
+        </DropdownMenuItem>
+        {/* The docs site is static pages, outside the app's router. */}
+        <DropdownMenuItem asChild>
+          <a href="/docs/" target="_blank" rel="noreferrer">
+            <BookOpen />
+            Help and docs
+          </a>
         </DropdownMenuItem>
         {admin && (
           <DropdownMenuItem onSelect={() => navigate('/admin')}>

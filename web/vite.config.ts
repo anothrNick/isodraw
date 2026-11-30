@@ -45,6 +45,21 @@ function previews(): Plugin {
   };
 }
 
+// The docs site (web/docs, built into public/docs) is static pages in folders. Cloudflare
+// Pages serves /docs/x/ from docs/x/index.html; here the app's fallback would catch it first.
+function docs(): Plugin {
+  return {
+    name: 'isodraw-docs',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const path = req.url?.split(/[?#]/)[0] ?? '';
+        if (req.method === 'GET' && /^\/docs(\/[\w-]+)*\/?$/.test(path)) req.url = `${path.replace(/\/?$/, '/')}index.html`;
+        next();
+      });
+    },
+  };
+}
+
 // In production a Pages Function serves the MCP endpoint (/mcp) for AI apps;
 // here the dev server does, with the same handler from the CLI package.
 const MCP_HANDLER = fileURLToPath(new URL('../packages/cli/src/mcpHttp.ts', import.meta.url));
@@ -78,7 +93,7 @@ function mcp(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), previews(), mcp()],
+  plugins: [react(), tailwindcss(), previews(), mcp(), docs()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

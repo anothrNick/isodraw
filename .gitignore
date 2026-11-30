@@ -8,3 +8,6 @@ playwright-report
 .data
 .air
 .wrangler
+
+# Built from web/docs by web/docs/build.mjs
+web/public/docs/

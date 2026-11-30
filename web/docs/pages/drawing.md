@@ -1,0 +1,50 @@
+---
+title: Drawing diagrams
+nav: Drawing
+description: Components, icons, areas, connections, notes and frames, and how to arrange them.
+---
+
+## Components
+
+A component is anything in your system: a service, a database, a queue, a user. Add one from the palette by clicking it (it lands in the middle of the view) or dragging it onto the canvas.
+
+- **Shapes** (block, cylinder, hexagon, pyramid, cone, sphere) are 3D solids. Choose a color, and set width, depth and height in **Properties**.
+- **Icons** come from the Isometric, AWS, GCP, Azure, Lucide and Images tabs. An icon can be shown as a **Tile** (an icon on a block), **Standing** (a billboard facing you) or **Flat** (lying on the ground).
+- **Text** is a free label for titles and captions.
+
+Select a component to change its label, color, style and size in **Properties**. **To back** and **To front** change which of two overlapping items is drawn on top. **Lock position** stops it from moving by accident.
+
+## Areas
+
+Areas group components: an AWS account, a VPC, a subnet, a Kubernetes namespace, a team. Draw one with **Area** or **Circle area** from the Shapes tab, or select some components and press <kbd>⌘G</kbd> to wrap them in a new area.
+
+- Drop a component inside an area to put it in. Moving the area moves everything in it.
+- Areas can be nested: subnets inside a VPC inside an account.
+- In an area's properties, **Resize to wrap the contents** fits it to what's inside, and **Remove the area, keep its contents** (<kbd>⇧⌘G</kbd>) ungroups it.
+
+## Connections
+
+Press <kbd>C</kbd> (or click **Connect** in the toolbar) and drag from one component to another. Press <kbd>V</kbd> to go back to selecting.
+
+Select a connection to set its:
+
+- **Label**, such as `HTTPS`, `SQL` or `publishes OrderPlaced`
+- **Line style:** solid, dashed or dotted
+- **Routing:** orthogonal, curved or straight
+- **Color and width**, and the arrowheads at its **Start** and **End**
+- **Animation:** marching dashes, data packets, a travelling pulse or a breathing glow, to show which way data flows. The toolbar's pause button stops all of them.
+
+## Notes and frames
+
+- A **Note** is a sticky note for a remark or a to-do. Set it to follow a component, and it moves with that component.
+- A **Frame** is a thin titled outline that groups things without an area's fill. It works well for a step in a process, or a `loop` or `alt` fragment in a [sequence diagram](/docs/sequence-diagrams/).
+
+## Arranging
+
+- **Snap:** items snap to the grid as you drag. Hold <kbd>⌥</kbd> to move freely.
+- **Nudge:** the arrow keys move the selection, and <kbd>⇧</kbd> with an arrow moves it a full grid step.
+- **Duplicate, copy and paste:** <kbd>⌘D</kbd>, <kbd>⌘C</kbd> and <kbd>⌘V</kbd>.
+- **Tidy up** in the toolbar lays out the whole level by flow, routes lines around things and places the labels. Undo with <kbd>⌘Z</kbd> if you preferred it before.
+
+> [!TIP]
+> You don't have to draw by hand. Connect an [AI app](/docs/mcp/) and describe your system. New items are placed and laid out for you, and you can tidy up in the editor afterwards.

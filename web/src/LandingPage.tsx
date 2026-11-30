@@ -100,6 +100,9 @@ function Nav() {
           <a href="#pricing" className="rounded-md px-2.5 py-1.5 hover:bg-accent hover:text-foreground">
             Pricing
           </a>
+          <a href="/docs/" className="rounded-md px-2.5 py-1.5 hover:bg-accent hover:text-foreground">
+            Docs
+          </a>
           <a {...linkProps('/playground')} className="rounded-md px-2.5 py-1.5 hover:bg-accent hover:text-foreground">
             Playground
           </a>
@@ -603,8 +606,8 @@ function Footer() {
             <GitHubIcon className="size-3.5" />
             GitHub
           </a>
-          <a href="/docs/mcp" className="hover:text-foreground">
-            MCP docs
+          <a href="/docs/" className="hover:text-foreground">
+            Docs
           </a>
           <a href="/privacy" className="hover:text-foreground">
             Privacy
