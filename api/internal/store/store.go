@@ -51,11 +51,36 @@ func (s *Store) UpsertUser(ctx context.Context, issuer, subject, email, name str
 		insert into users (issuer, subject, email, name, last_login_at)
 		values ($1, $2, $3, $4, now())
 		on conflict (issuer, subject) do update
-		  set email = excluded.email, name = excluded.name, last_login_at = now()
+		  set email = excluded.email, name = excluded.name, last_login_at = now(),
+		      password_reset_required = false
 		returning id, email, name, xmax = 0`,
 		issuer, subject, email, name,
 	).Scan(&u.ID, &u.Email, &u.Name, &u.Created)
 	return u, err
+}
+
+// NeedsPasswordReset reports whether the user with this issuer and email was
+// moved without their password and must set a new one before signing in.
+func (s *Store) NeedsPasswordReset(ctx context.Context, issuer, email string) (bool, error) {
+	var flagged bool
+	err := s.db.QueryRow(ctx, `
+		select exists (select 1 from users
+		  where issuer = $1 and lower(email) = lower($2) and password_reset_required)`,
+		issuer, email,
+	).Scan(&flagged)
+	return flagged, err
+}
+
+// RequirePasswordReset flags the user so their next sign-in sends a reset code.
+func (s *Store) RequirePasswordReset(ctx context.Context, issuer, email string) error {
+	_, err := s.db.Exec(ctx, `update users set password_reset_required = true where issuer = $1 and lower(email) = lower($2)`, issuer, email)
+	return err
+}
+
+// ClearPasswordReset lifts the flag once the user has set a new password.
+func (s *Store) ClearPasswordReset(ctx context.Context, issuer, email string) error {
+	_, err := s.db.Exec(ctx, `update users set password_reset_required = false where issuer = $1 and lower(email) = lower($2)`, issuer, email)
+	return err
 }
 
 // ---------- organizations ----------

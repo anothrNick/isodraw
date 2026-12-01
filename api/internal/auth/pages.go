@@ -31,6 +31,14 @@ func (a *Auth) OnCode(deliver func(email, purpose, code string)) {
 	}
 }
 
+// passwordIssuer is the issuer the password provider's users are stored under.
+func (a *Auth) passwordIssuer() string {
+	if _, ok := a.password.(*local); ok {
+		return LocalIssuer
+	}
+	return a.cfg.OIDCIssuer
+}
+
 // HasPasswordPages reports whether the app runs its own sign-in pages.
 func (a *Auth) HasPasswordPages() bool { return a.password != nil }
 
@@ -60,6 +68,8 @@ func failWith(w http.ResponseWriter, err error) {
 		fail(w, http.StatusConflict, "account_exists", "There's already an account with this email. Sign in, or reset the password.")
 	case errors.Is(err, ErrNotConfirmed):
 		fail(w, http.StatusForbidden, "unverified", "Verify your email address first. We've sent a new code.")
+	case errors.Is(err, ErrResetRequired):
+		fail(w, http.StatusForbidden, "reset_required", "We've moved sign-in to a new system. We've emailed you a code to set a new password.")
 	case errors.Is(err, ErrBadCredentials):
 		fail(w, http.StatusUnauthorized, "bad_credentials", "Incorrect email or password.")
 	case errors.Is(err, ErrBadCode):
@@ -175,6 +185,20 @@ func (a *Auth) SignIn(w http.ResponseWriter, r *http.Request) {
 		// Send a fresh code so the verify page has one to use.
 		_, _ = a.password.Resend(r.Context(), email)
 	}
+	if errors.Is(err, ErrBadCredentials) {
+		// An account moved here without its password: send a reset code and
+		// take them to the reset page, instead of "incorrect password".
+		flagged, ferr := a.store.NeedsPasswordReset(r.Context(), a.passwordIssuer(), email)
+		if ferr != nil {
+			slog.Error("checking the password reset flag", "err", ferr)
+		} else if flagged {
+			if ferr := a.password.Forgot(r.Context(), email); ferr != nil {
+				failWith(w, ferr)
+				return
+			}
+			err = ErrResetRequired
+		}
+	}
 	if err != nil {
 		failWith(w, err)
 		return
@@ -213,6 +237,10 @@ func (a *Auth) Reset(w http.ResponseWriter, r *http.Request) {
 	if err := a.password.Reset(r.Context(), email, strings.TrimSpace(b.Code), b.Password); err != nil {
 		failWith(w, err)
 		return
+	}
+	if err := a.store.ClearPasswordReset(r.Context(), a.passwordIssuer(), email); err != nil {
+		// The password is changed; signing in clears the flag too.
+		slog.Error("clearing the password reset flag", "err", err)
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

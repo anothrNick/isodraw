@@ -181,3 +181,68 @@ func TestRedirectModeHasNoPasswordEndpoints(t *testing.T) {
 		t.Fatalf("no password sign-in in redirect mode: %d", res.StatusCode)
 	}
 }
+
+// An account moved to a new user pool can't bring its password: it's flagged,
+// and signing in sends a reset code instead of saying the password is wrong.
+func TestPasswordPagesMovedAccountMustReset(t *testing.T) {
+	f, inbox := setupLocal(t)
+	post := func(path, body string) (*http.Response, map[string]any) {
+		return f.do(req{method: "POST", path: path, body: body, header: map[string]string{"Origin": appOrigin}})
+	}
+	signUp := func(email string) {
+		t.Helper()
+		res, out := post("/auth/signup", `{"email":"`+email+`","password":"correct horse 1","name":"N"}`)
+		expect(t, res, 200, out)
+		res, out = post("/auth/verify", `{"email":"`+email+`","code":"`+inbox.get(email, "verify")+`"}`)
+		expect(t, res, 200, out)
+		res, out = post("/auth/signin", `{"email":"`+email+`","password":"correct horse 1"}`)
+		expect(t, res, 200, out)
+	}
+	signUp("moved@example.com")
+	signUp("stayed@example.com")
+	ctx := t.Context()
+	if err := f.store.RequirePasswordReset(ctx, auth.LocalIssuer, "Moved@Example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Unflagged, a wrong password is still just a wrong password.
+	res, out := post("/auth/signin", `{"email":"stayed@example.com","password":"wrong password 1"}`)
+	expect(t, res, 401, out)
+	if errCode(out) != "bad_credentials" || inbox.get("stayed@example.com", "reset") != "" {
+		t.Fatalf("unflagged: %v", out)
+	}
+
+	// Flagged: a reset code goes out and the page is told to go to reset.
+	res, out = post("/auth/signin", `{"email":"moved@example.com","password":"old password 1"}`)
+	expect(t, res, 403, out)
+	if errCode(out) != "reset_required" {
+		t.Fatalf("flagged: %v", out)
+	}
+	code := inbox.get("moved@example.com", "reset")
+	if code == "" {
+		t.Fatal("no reset code sent")
+	}
+
+	res, out = post("/auth/reset", `{"email":"moved@example.com","code":"`+code+`","password":"new password 2"}`)
+	expect(t, res, 200, out)
+	if flagged, err := f.store.NeedsPasswordReset(ctx, auth.LocalIssuer, "moved@example.com"); err != nil || flagged {
+		t.Fatalf("reset must clear the flag: %v %v", flagged, err)
+	}
+	res, out = post("/auth/signin", `{"email":"moved@example.com","password":"wrong password 1"}`)
+	expect(t, res, 401, out)
+	if errCode(out) != "bad_credentials" {
+		t.Fatal(out)
+	}
+	res, out = post("/auth/signin", `{"email":"moved@example.com","password":"new password 2"}`)
+	expect(t, res, 200, out)
+
+	// A successful sign-in clears the flag too.
+	if err := f.store.RequirePasswordReset(ctx, auth.LocalIssuer, "stayed@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	res, out = post("/auth/signin", `{"email":"stayed@example.com","password":"correct horse 1"}`)
+	expect(t, res, 200, out)
+	if flagged, _ := f.store.NeedsPasswordReset(ctx, auth.LocalIssuer, "stayed@example.com"); flagged {
+		t.Fatal("signing in must clear the flag")
+	}
+}

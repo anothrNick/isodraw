@@ -41,6 +41,9 @@ var (
 	ErrBadCode        = errors.New("that code isn't right")
 	ErrCodeExpired    = errors.New("that code has expired; ask for a new one")
 	ErrTooMany        = errors.New("too many attempts; wait a few minutes and try again")
+	// ErrResetRequired: the account was moved without its password (see
+	// store.NeedsPasswordReset); a reset code has been sent.
+	ErrResetRequired = errors.New("this account needs a new password; a reset code has been sent")
 )
 
 // InputError is a problem with what was entered, with a message for the person.

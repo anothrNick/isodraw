@@ -199,6 +199,11 @@ function LoginPage() {
         navigate(authPath('verify', email));
         return;
       }
+      if (err instanceof ApiError && err.code === 'reset_required') {
+        // An account moved to a new sign-in system: the API has sent a reset code.
+        navigate(`${authPath('reset', email)}&notice=moved`);
+        return;
+      }
       throw err;
     }
     finish();
@@ -364,6 +369,7 @@ function ForgotPage() {
 
 function ResetPage() {
   const email = query().email;
+  const moved = new URLSearchParams(location.search).get('notice') === 'moved';
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const { busy, error, onSubmit } = useSubmit(async () => {
@@ -391,6 +397,7 @@ function ResetPage() {
       footer={<TextLink to={authPath('forgot', email)}>Use a different email</TextLink>}
     >
       <form className="flex flex-col gap-4" onSubmit={onSubmit}>
+        {moved && <Notice>We've moved sign-in to a new system. We've emailed you a code to set a new password.</Notice>}
         <FormError error={error} />
         <Field
           label="Reset code"
