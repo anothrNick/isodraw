@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Bot, Box, Check, FileCode2, FileText, Layers, Link2, Monitor, Moon, MousePointer2, Scale, Server, Sun, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, Bot, Box, Check, FileCode2, FileText, Layers, Link2, Monitor, Moon, MousePointer2, Scale, Server, Sun, Users } from 'lucide-react';
 import { IsoDocView, StaticDiagram, ThemeContext, docOf, hasDoc, titleOf, type DocTarget } from 'isodraw';
 import type { Example } from 'isodraw-templates';
 import { Logo } from './App';
@@ -100,14 +100,16 @@ function Nav() {
           <a href="#pricing" className="rounded-md px-2.5 py-1.5 hover:bg-accent hover:text-foreground">
             Pricing
           </a>
-          <a href="/docs/" className="rounded-md px-2.5 py-1.5 hover:bg-accent hover:text-foreground">
-            Docs
-          </a>
           <a {...linkProps('/playground')} className="rounded-md px-2.5 py-1.5 hover:bg-accent hover:text-foreground">
             Playground
           </a>
         </nav>
         <div className="ml-auto flex items-center gap-1.5">
+          <Button asChild variant="ghost" size="icon-sm">
+            <a href="/docs/" aria-label="Docs" title="Docs">
+              <BookOpen className="size-4" />
+            </a>
+          </Button>
           <Button asChild variant="ghost" size="icon-sm">
             <a href={GITHUB_URL} target="_blank" rel="noreferrer" aria-label="IsoDraw on GitHub" title="IsoDraw on GitHub">
               <GitHubIcon className="size-4" />

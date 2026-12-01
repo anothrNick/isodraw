@@ -144,7 +144,6 @@ export function Logo({ size = 22 }: { size?: number }) {
 }
 
 function Shell({ session, org, children }: { session: Session; org?: Org; children: React.ReactNode }) {
-  const route = useRoute();
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-12 flex-none items-center gap-2 border-b bg-card px-3">
@@ -156,7 +155,12 @@ function Shell({ session, org, children }: { session: Session; org?: Org; childr
         <OrgSwitcher orgs={session.orgs} current={org} />
         {/* The editor and docs pages put the diagram's title and actions here. */}
         <div id="app-bar-slot" className="flex min-w-0 flex-1 items-center gap-2" />
-        <ConnectAiButton compact={route.page === 'diagram' || route.page === 'docs' || route.page === 'present'} />
+        <Button asChild variant="ghost" size="icon" className="flex-none text-muted-foreground">
+          <a href="/docs/" target="_blank" rel="noreferrer" aria-label="Help and docs" title="Help and docs">
+            <BookOpen />
+          </a>
+        </Button>
+        <ConnectAiButton />
         <UserMenu user={session.user} admin={!!session.admin} />
       </header>
       <main className="flex min-h-0 flex-1 flex-col">{children}</main>
@@ -203,21 +207,19 @@ function OrgSwitcher({ orgs, current }: { orgs: Org[]; current?: Org }) {
 }
 
 /** Opens the guide to adding IsoDraw's MCP server to AI apps. */
-function ConnectAiButton({ compact }: { compact: boolean }) {
+function ConnectAiButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      {/* The editor's bar is full of its own actions, so there it's just the icon. */}
       <Button
         variant="ghost"
-        size={compact ? 'icon' : 'sm'}
+        size="icon"
         className="flex-none text-muted-foreground"
         aria-label="Connect MCP"
         title="Connect Claude, ChatGPT, Cursor and other AI apps over MCP"
         onClick={() => setOpen(true)}
       >
         <Sparkles />
-        {!compact && <span className="hidden sm:inline">Connect MCP</span>}
       </Button>
       <ConnectAiDialog open={open} onOpenChange={setOpen} />
     </>
