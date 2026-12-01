@@ -11,6 +11,7 @@ const paths: Record<string, ReactNode> = {
   alignB: <path d="M3 18h18v2H3v-2Zm3-14h4v12H6V4Zm8 4h4v8h-4V8Z" />,
   distH: <path d="M3 4h2v16H3V4Zm16 0h2v16h-2V4ZM9 7h6v10H9V7Z" />,
   distV: <path d="M4 3h16v2H4V3Zm0 16h16v2H4v-2Zm3-10h10v6H7V9Z" />,
+  route: <path d="M5 3a3 3 0 0 1 1 5.8V11h7a3 3 0 0 1 3 3v1.2a3 3 0 1 1-2 0V14a1 1 0 0 0-1-1H6v2.2a3 3 0 1 1-2 0V8.8A3 3 0 0 1 5 3Zm0 2a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm0 12a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm10 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z" />,
   more: <path d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z" />,
   rotl: <path d="M7.1 7.1A7 7 0 1 1 5 12H3a9 9 0 1 0 2.6-6.4L3 3v6h6L7.1 7.1Z" />,
   rotr: <path d="M16.9 7.1A7 7 0 1 0 19 12h2a9 9 0 1 1-2.6-6.4L21 3v6h-6l1.9-1.9Z" />,

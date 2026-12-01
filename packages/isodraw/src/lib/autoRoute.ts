@@ -394,6 +394,75 @@ export function routeLevel(d: Diagram): Diagram {
   return placeLabels({ ...d, edges });
 }
 
+/** How many search steps live routing gets per change (less than Tidy), and per frame while dragging. */
+const LIVE_BUDGET = 25000;
+const QUICK_BUDGET = 6000;
+
+/** Can the router redraw this connection: it isn't shaped by hand (no bends, or bends the router drew). */
+export const autoRouted = (e: DiagramEdge) =>
+  (e.routing === 'orthogonal' || e.routing === 'curved') && (e.routed === 'auto' || !e.waypoints?.length) && e.from !== e.to && e.fromAnchor?.line === undefined && e.toAnchor?.line === undefined;
+
+const sameBox = (a: DiagramNode, b: DiagramNode) => a.x === b.x && a.y === b.y && a.w === b.w && a.d === b.d && a.z === b.z && a.kind === b.kind;
+const stripRoute = (e: DiagramEdge): DiagramEdge => {
+  if (e.routed !== 'auto') return e;
+  const { waypoints: _w, fromAnchor: _f, toAnchor: _t, routed: _r, ...rest } = e;
+  return rest;
+};
+
+/**
+ * Keep connections clear of things as the diagram changes: after an edit
+ * from `prev` to `next` (one level), the connections the router may redraw
+ * are routed again around what's in their way when they're new, when an item
+ * at either end moved or resized, or when an item that moved now sits on
+ * their line. Connections shaped by hand, straight lines and sequence
+ * messages are left alone, as is everything else, so lines don't jump about.
+ * `quick` (each frame of a drag): only the moving items' own lines, with a
+ * smaller search; the full pass runs when the drag ends.
+ */
+export function liveRoute(prev: Diagram, next: Diagram, opts: { quick?: boolean } = {}): Diagram {
+  if (prev === next) return next;
+  const before = new Map(prev.nodes.map((n) => [n.id, n]));
+  const moved = next.nodes.filter((n) => {
+    const b = before.get(n.id);
+    return !b || !sameBox(b, n);
+  });
+  const oldEdges = new Map(prev.edges.map((e) => [e.id, e]));
+  const changedEdge = (e: DiagramEdge) => {
+    const o = oldEdges.get(e.id);
+    return !o || o.from !== e.from || o.to !== e.to || o.routing !== e.routing || (o.waypoints?.length && !e.waypoints?.length && !e.routed);
+  };
+  if (!moved.length && !next.edges.some(changedEdge) && prev.nodes.length === next.nodes.length) return next;
+  const movedIds = new Set(moved.map((n) => n.id));
+  const byId = new Map(next.nodes.map((n) => [n.id, n]));
+  const solidMoved = moved.filter((n) => !isContainer(n) && n.kind !== 'text' && n.kind !== 'slide');
+  const boxes = solidMoved.map((n) => ({ x0: n.x - CLEAR, y0: n.y - CLEAR, x1: n.x + n.w + CLEAR, y1: n.y + n.d + CLEAR }));
+  const segs = (pts: Pt[]) => pts.slice(1).map((p, i) => [pts[i], p] as [Pt, Pt]);
+  const only = new Set<string>();
+  for (const e of next.edges) {
+    if (!autoRouted(e) || !byId.has(e.from) || !byId.has(e.to)) continue;
+    if (changedEdge(e) || movedIds.has(e.from) || movedIds.has(e.to)) {
+      only.add(e.id);
+      continue;
+    }
+    // Something moved onto this line (checked when a change is done, not on every frame of a drag).
+    if (boxes.length && !opts.quick) {
+      const pts = resolveEdge(e, byId.get(e.from)!, byId.get(e.to)!).pts;
+      if (segs(pts).some((sg) => boxes.some((b) => segmentHits(sg, b)))) only.add(e.id);
+    }
+  }
+  if (!only.size) return next;
+  const fresh = next.edges.map((e) => (only.has(e.id) ? stripRoute(e) : e));
+  const routes = computeRoutes({ nodes: next.nodes, edges: fresh }, only, opts.quick ? QUICK_BUDGET : LIVE_BUDGET, opts.quick);
+  const edges = fresh.map((e, i) => {
+    const r = routes.get(e.id);
+    if (!only.has(e.id)) return e;
+    // Couldn't route it (out of budget): keep what it had.
+    if (!r) return next.edges[i];
+    return { ...e, fromAnchor: r.from, toAnchor: r.to, waypoints: r.pts.slice(1, -1).map((p) => ({ x: round(p.x), y: round(p.y) })), routed: 'auto' as const };
+  });
+  return placeLabels({ ...next, edges }, only);
+}
+
 // ---------- labels ----------
 
 /** Where an item's label sits (under its footprint, centred), in world units. */
@@ -458,7 +527,7 @@ const OFF_MIDDLE = 0.6;
  * fifth of the way along to four fifths: off items (and their labels), off
  * other lines, and off labels already placed. Saved as `labelT`.
  */
-export function placeLabels(d: Diagram): Diagram {
+export function placeLabels(d: Diagram, only?: ReadonlySet<string>): Diagram {
   const byId = new Map(d.nodes.map((n) => [n.id, n]));
   const solid = d.nodes.filter((n) => !isContainer(n) && n.kind !== 'text' && n.kind !== 'slide');
   const boxes: Rect[] = [...solid.map((n) => ({ x0: n.x, y0: n.y, x1: n.x + n.w, y1: n.y + n.d })), ...solid.filter((n) => n.label).map(itemLabelBox)];
@@ -470,7 +539,9 @@ export function placeLabels(d: Diagram): Diagram {
   const at = new Map<string, number>();
   // Longest lines first: they have the most room to give.
   const length = (pts: Pt[]) => segs(pts).reduce((t, [p, q]) => t + Math.hypot(q.x - p.x, q.y - p.y), 0);
-  for (const { e, pts } of [...lines].filter((l) => l.e.label).sort((p, q) => length(q.pts) - length(p.pts))) {
+  // Labels that stay put are in the way of the ones being placed.
+  if (only) for (const l of lines) if (l.e.label && !only.has(l.e.id)) placed.push(labelBox(l.e.label, pointAlong(l.pts, l.e.labelT ?? 0.5)));
+  for (const { e, pts } of [...lines].filter((l) => l.e.label && (!only || only.has(l.e.id))).sort((p, q) => length(q.pts) - length(p.pts))) {
     let best = { t: 0.5, cost: Infinity };
     for (let t = 0.2; t <= 0.8 + 1e-9; t += 0.05) {
       const box = labelBox(e.label!, pointAlong(pts, t));
@@ -488,7 +559,11 @@ export function placeLabels(d: Diagram): Diagram {
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
-function computeRoutes(d: Pick<Diagram, 'nodes' | 'edges'>): Map<string, ResolvedEdge> {
+/**
+ * Routes for a level's routable connections, or only for those in `only`
+ * (the others are left as drawn, and the routed ones keep off their tracks).
+ */
+function computeRoutes(d: Pick<Diagram, 'nodes' | 'edges'>, only?: ReadonlySet<string>, steps = BUDGET, quick = false): Map<string, ResolvedEdge> {
   const byId = new Map(d.nodes.map((n) => [n.id, n]));
   const solid = d.nodes.filter((n) => !isContainer(n) && n.kind !== 'text' && n.kind !== 'slide');
   const walls = new Walls(
@@ -497,16 +572,29 @@ function computeRoutes(d: Pick<Diagram, 'nodes' | 'edges'>): Map<string, Resolve
     solid.filter((n) => n.label).map((n) => ({ ...itemLabelBox(n), owner: n.id })),
   );
   const level = solid.length ? bounds(solid.flatMap((n) => [{ x: n.x, y: n.y }, { x: n.x + n.w, y: n.y + n.d }]), 0) : { x0: 0, y0: 0, x1: 0, y1: 0 };
-  const edges = d.edges.filter((e) => routed(e) && byId.has(e.from) && byId.has(e.to));
+  const edges = d.edges.filter((e) => routed(e) && byId.has(e.from) && byId.has(e.to) && (!only || only.has(e.id)));
   const out = new Map<string, ResolvedEdge>();
-  const budget = { steps: BUDGET };
+  const budget = { steps };
+  // Lines that stay as they are: their stretches count as taken, and their ends as using their sides.
+  const kept = only ? d.edges.filter((e) => !only.has(e.id) && byId.has(e.from) && byId.has(e.to) && e.from !== e.to) : [];
+  const keptPaths = kept.map((e) => ({ e, r: resolveEdge(e, byId.get(e.from)!, byId.get(e.to)!) }));
 
   // First pass: the best sides for each connection, routed on its own, avoiding sides that are full.
   const load = new Map<string, number>();
   const loadOf = (n: DiagramNode) => (side: Side) => load.get(`${n.id}:${side}`) ?? 0;
+  for (const { e, r } of keptPaths) {
+    load.set(`${e.from}:${r.from.side}`, (load.get(`${e.from}:${r.from.side}`) ?? 0) + 1);
+    load.set(`${e.to}:${r.to.side}`, (load.get(`${e.to}:${r.to.side}`) ?? 0) + 1);
+  }
   const sides = new Map<string, [EdgeAnchor, EdgeAnchor]>();
   for (const e of edges) {
     const [a, b] = [byId.get(e.from)!, byId.get(e.to)!];
+    // Quick (mid-drag): take the sides that face each other rather than searching for the best.
+    if (quick) {
+      const [f, t] = autoAnchors(a, b);
+      sides.set(e.id, [e.fromAnchor ?? f, e.toAnchor ?? t]);
+      continue;
+    }
     // Choosing sides only needs a look nearby; without one, take the sides that face each other.
     const r = route(a, b, ends(a, e.fromAnchor, b, loadOf(a)), ends(b, e.toAnchor, a, loadOf(b)), walls, new Tracks(), level, budget, false);
     if (!r) {
@@ -553,6 +641,7 @@ function computeRoutes(d: Pick<Diagram, 'nodes' | 'edges'>): Map<string, Resolve
 
   // Second pass: route for real, shortest first, each keeping off the tracks the others took.
   const tracks = new Tracks();
+  for (const { e, r } of keptPaths) if (e.routing !== 'straight') tracks.add(r.pts);
   const length = (e: DiagramEdge) => {
     const [a, b] = [byId.get(e.from)!, byId.get(e.to)!];
     return Math.abs(a.x + a.w / 2 - b.x - b.w / 2) + Math.abs(a.y + a.d / 2 - b.y - b.d / 2);
@@ -571,7 +660,7 @@ function computeRoutes(d: Pick<Diagram, 'nodes' | 'edges'>): Map<string, Resolve
       if (!own || grid.length < 2) return ends(n, { side, t: t.get(`${e.id}:${end}`) ?? 0.5 }, other);
       return grid.map((v) => ({ ...ends(n, { side, t: (v - lo) / span }, other)[0], cost: SLIDE * Math.abs(v - (lo + span / 2)) }));
     };
-    const r = route(a, b, options(0, a, b, e.fromAnchor), options(1, b, a, e.toAnchor), walls, tracks, level, budget);
+    const r = route(a, b, options(0, a, b, e.fromAnchor), options(1, b, a, e.toAnchor), walls, tracks, level, budget, !quick);
     if (!r) continue;
     tracks.add(r.pts);
     out.set(e.id, r);

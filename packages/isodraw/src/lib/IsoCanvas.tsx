@@ -47,6 +47,8 @@ export interface IsoCanvasProps {
   newEdgeStyle?: Partial<DiagramEdge>;
   /** Called once before a drag starts mutating the diagram (for undo history). */
   onBeginChange?: () => void;
+  /** A drag that changed the diagram (a move, resize, reshaped line…) has ended. */
+  onEndChange?: () => void;
   onChange?: (d: Diagram) => void;
   /** A connection was drawn; `route` holds the anchors and bends inferred from the drag. */
   onConnect?: (from: string, to: string, route: InferredRoute) => void;
@@ -630,6 +632,7 @@ export function IsoCanvas(props: IsoCanvasProps) {
         });
       }
     }
+    if (drag && drag.type !== 'pan' && drag.type !== 'marquee' && drag.type !== 'connect') props.onEndChange?.();
     setDrag(null);
   };
 

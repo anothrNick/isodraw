@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { routeLevel } from './autoRoute';
+import { liveRoute, routeLevel } from './autoRoute';
 import { markMoved } from './layout';
 import { resolveEdge } from './routing';
 import type { Diagram, DiagramEdge, DiagramNode } from './types';
@@ -117,5 +117,48 @@ describe('routeEdges', () => {
     });
     expect(routeOf(d(), 'ac')).toEqual(routeOf(d(), 'ac'));
     expect(routeOf(d(), 'md')).toEqual(routeOf(d(), 'md'));
+  });
+});
+
+describe('liveRoute', () => {
+  const level = (nodes: DiagramNode[], edges: DiagramEdge[]): Diagram => ({ version: 1, nodes, edges });
+  const a = node('a', 0, 0);
+  const b = node('b', 10, 0);
+  const wall = node('wall', 5, -1, { d: 4 });
+
+  it('routes a new connection around what is in its way', () => {
+    const before = level([a, b, wall], []);
+    const after = liveRoute(before, level([a, b, wall], [edge('e', 'a', 'b')]));
+    expect(after.edges[0].routed).toBe('auto');
+    expect(through(drawn(after, 'e'), wall)).toBe(false);
+  });
+
+  it('routes again when an item moves onto a line', () => {
+    const start = liveRoute(level([a, b], []), level([a, b], [edge('e', 'a', 'b')]));
+    const blocker = node('wall', 5, -1, { d: 4 });
+    const moved = liveRoute(level([...start.nodes, { ...blocker, x: 30 }], start.edges), level([...start.nodes, blocker], start.edges));
+    expect(through(drawn(moved, 'e'), blocker)).toBe(false);
+  });
+
+  it('leaves connections shaped by hand alone', () => {
+    const hand = edge('e', 'a', 'b', { waypoints: [{ x: 6, y: 1 }] });
+    const before = level([a, b], [hand]);
+    const after = liveRoute(before, level([{ ...a, x: 1 }, b], [hand]));
+    expect(after.edges[0]).toBe(hand);
+  });
+
+  it('leaves unrelated connections as they are', () => {
+    const c = node('c', 0, 10);
+    const d = node('d', 10, 10);
+    const start = liveRoute(level([a, b, c, d], []), level([a, b, c, d], [edge('e1', 'a', 'b'), edge('e2', 'c', 'd')]));
+    const next = liveRoute(start, { ...start, nodes: start.nodes.map((n) => (n.id === 'a' ? { ...n, y: 1 } : n)) });
+    expect(next.edges.find((e) => e.id === 'e2')).toBe(start.edges.find((e) => e.id === 'e2'));
+    expect(next.edges.find((e) => e.id === 'e1')).not.toBe(start.edges.find((e) => e.id === 'e1'));
+  });
+
+  it('returns the same diagram when nothing moved', () => {
+    const d = level([a, b], [edge('e', 'a', 'b')]);
+    const next = { ...d, doc: 'changed' };
+    expect(liveRoute(d, next)).toBe(next);
   });
 });

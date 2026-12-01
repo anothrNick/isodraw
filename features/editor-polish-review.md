@@ -24,6 +24,7 @@ Done, in the editor package and tested (unit and end-to-end):
 - **Q12** Icon search ranks results and knows synonyms (postgres, k8s, kafka, redis, cdn, idp…), and shows the best matches from the other libraries below.
 - **Q13** Note text contrasts with its color; arrowheads stop growing in step with very thick lines; clicked palette items land in the nearest free spot instead of on top of something.
 - **L1** Align (left, center, right, top, middle, bottom) and space evenly, in the inspector and with ⌥ shortcuts; smart guides snap a dragged item to other items' edges and centers.
+- **L2** Live routing (`liveRoute` in `autoRoute.ts`): connections the router may redraw (no hand-placed bends, or bends it drew) go around obstacles when they're drawn and when things move. While dragging, only the moving items' own lines are re-routed with a small search (about 9 ms a frame on a dense 400-component, 600-line test); when the drag ends, lines the moved item now sits on are re-routed too. It's all one undo step, hand-shaped lines are never touched, and a toolbar toggle turns it off.
 
 Also found while doing this: the web app names Inter as its font but never loads it, so the UI and exported pictures use the system font.
 

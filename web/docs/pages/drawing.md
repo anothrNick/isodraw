@@ -26,6 +26,8 @@ Areas group components: an AWS account, a VPC, a subnet, a Kubernetes namespace,
 
 Press <kbd>C</kbd> (or click **Connect** in the toolbar) and drag from one component to another. Press <kbd>V</kbd> to go back to selecting.
 
+Right-angle and curved connections find their own way around the components in their way, as you draw them and as you move things. Shape a connection by hand (drag its segments or bends) and it keeps your shape; **Reset route** in its properties hands it back to the router. To keep every line exactly as drawn until you choose **Tidy up**, turn off **Route lines around things** in the toolbar (or under **⋯** on narrow screens).
+
 Select a connection to set its:
 
 - **Label**, such as `HTTPS`, `SQL` or `publishes OrderPlaced`

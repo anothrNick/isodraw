@@ -13,6 +13,7 @@ import { fitIsoIcon, imageHref, isIsoIcon, isoIconLibrary } from './isoIcons';
 import { importTerraform, isTerraformJson } from './terraform';
 import { layoutLevelAsync } from './elkLayout';
 import { markMoved, movesItem } from './layout';
+import { liveRoute } from './autoRoute';
 import { lineTop, withBars } from './lifelines';
 import { noteDepth } from './notes';
 import { canHaveDetail, levelAt, levelKey, levelNodes, liftEmbeds, sameLevel, validLevel, withLevel, type LevelPath } from './levels';
@@ -116,6 +117,7 @@ const ISO_LIBRARY = isoIconLibrary();
 type Panel = 'palette' | 'sidebar';
 const PANEL_MIN: Record<Panel, number> = { palette: 260, sidebar: 360 };
 const PANEL_WIDTHS_KEY = 'isodraw:panel-widths';
+const AUTO_ROUTE_KEY = 'isodraw:auto-route';
 /** The canvas always keeps at least this much room. */
 const MIN_STAGE = 240;
 
@@ -272,6 +274,28 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const clipboard = useRef<{ nodes: DiagramNode[]; edges: DiagramEdge[] } | null>(null);
   const coalesce = useRef<{ key: string; t: number } | null>(null);
+  /** Route connections around things as they're drawn and moved (a per-browser setting, on by default). */
+  const [autoRoute, setAutoRoute] = useState(() => {
+    try {
+      return localStorage.getItem(AUTO_ROUTE_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const liveRouting = useRef(autoRoute);
+  /** The level as it was when the current drag began, for routing once it ends. */
+  const routeFrom = useRef<Diagram | null>(null);
+  liveRouting.current = autoRoute && !readOnly;
+  const toggleAutoRoute = () => {
+    const on = !autoRoute;
+    setAutoRoute(on);
+    try {
+      localStorage.setItem(AUTO_ROUTE_KEY, on ? 'on' : 'off');
+    } catch {
+      /* storage unavailable */
+    }
+    setToast(on ? 'Lines route around things as you work' : 'Lines stay as drawn until Tidy up');
+  };
   const lastEmitted = useRef<Diagram | null>(null);
   const proj = useMemo(() => new Projector(view, rotation), [view, rotation]);
 
@@ -337,10 +361,15 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
    * `mode: 'replace'` skips history (used mid-drag).
    */
   const commitAt = useCallback(
-    (where: LevelPath, next: Diagram | ((d: Diagram) => Diagram), mode: 'push' | 'replace' = 'push', key?: string) => {
+    (where: LevelPath, next: Diagram | ((d: Diagram) => Diagram), mode: 'push' | 'replace' = 'push', key?: string, opts: { route?: boolean } = {}) => {
       const at = pathRef.current;
       setHist((h) => {
-        const d = withLevel(h.d, where, (cur) => (typeof next === 'function' ? next(cur) : next));
+        // Connections the router drew keep clear of things as they move (part of the same undo step).
+        const d = withLevel(h.d, where, (cur) => {
+          const n = typeof next === 'function' ? next(cur) : next;
+          // Mid-drag ('replace') only the moving items' own lines, quickly; the full pass runs when the drag ends.
+          return opts.route === false || !liveRouting.current ? n : liveRoute(cur, n, { quick: mode === 'replace' });
+        });
         if (d === h.d) return h;
         const now = Date.now();
         const k = key && `${levelKey(where)}|${key}`;
@@ -353,7 +382,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
     [],
   );
   const commit = useCallback(
-    (next: Diagram | ((d: Diagram) => Diagram), mode: 'push' | 'replace' = 'push', key?: string) => commitAt(pathRef.current, next, mode, key),
+    (next: Diagram | ((d: Diagram) => Diagram), mode: 'push' | 'replace' = 'push', key?: string, opts?: { route?: boolean }) => commitAt(pathRef.current, next, mode, key, opts),
     [commitAt],
   );
 
@@ -1003,14 +1032,14 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
         setToast('Reading Terraform…');
         const { diagram: d, summary } = await importTerraform(json, { gcpIcons: cloudLibs.gcp?.lib });
         const next = place(d);
-        commit(next);
+        commit(next, 'push', undefined, { route: false });
         setSelection(NO_SELECTION);
         fitTo(next, proj);
         setToast(`Imported ${summary.components} components and ${summary.connections} connections from ${summary.resources} Terraform resources${into}`);
         return;
       }
       const d = place(liftEmbeds(parseDiagram(json)));
-      commit(d);
+      commit(d, 'push', undefined, { route: false });
       setSelection(NO_SELECTION);
       fitTo(d, proj);
       setToast(`Imported ${d.nodes.length} components${into}`);
@@ -1291,7 +1320,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                   // Only if nothing changed meanwhile: the layout is of what was there when Tidy was pressed.
                   if (diagramRef.current !== from) return;
                   // Slides follow what they showed.
-                  commit(refitSlides(from, next));
+                  commit(refitSlides(from, next), 'push', undefined, { route: false });
                   fitTo(next, proj);
                   setToast('Tidied up. ⌘Z undoes it.');
                 });
@@ -1304,6 +1333,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
           <ToolButton icon="grid" label="Toggle grid" active={showGrid} onClick={() => setShowGrid(!showGrid)} />
           <ToolButton icon="present" label={showSlides ? 'Hide slide outlines' : 'Show slide outlines'} active={showSlides} onClick={() => setShowSlides(!showSlides)} />
           <ToolButton icon={animate ? 'pause' : 'play'} label={animate ? 'Pause connection animations' : 'Play connection animations'} onClick={() => setAnimate(!animate)} />
+          {!readOnly && <ToolButton icon="route" label={autoRoute ? 'Lines route around things as you work (click to stop)' : 'Route lines around things as you work'} active={autoRoute} onClick={toggleAutoRoute} />}
         </div>
         <div className="isd-spacer" />
         {!readOnly && (
@@ -1386,6 +1416,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
           <button type="button" onClick={() => setShowGrid(!showGrid)}>{showGrid ? 'Hide' : 'Show'} grid</button>
           <button type="button" onClick={() => setShowSlides(!showSlides)}>{showSlides ? 'Hide' : 'Show'} slide outlines</button>
           <button type="button" onClick={() => setAnimate(!animate)}>{animate ? 'Pause' : 'Play'} animations</button>
+          {!readOnly && <button type="button" onClick={toggleAutoRoute}>{autoRoute ? 'Stop routing lines automatically' : 'Route lines around things'}</button>}
           <button type="button" onClick={() => { setMoreOpen(false); setHelpOpen(true); }}>Help and shortcuts <kbd>?</kbd></button>
         </div>
       )}
@@ -1595,8 +1626,19 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
             slideNumbers={slideNumbers}
             showDocBadges={props.docBadges}
             newEdgeStyle={{ routing: 'orthogonal', rounded: true, ...edgeStyle }}
-            onBeginChange={beginChange}
-            onChange={(d) => commit((cur) => markMoved(cur, d), 'replace')}
+            onBeginChange={() => {
+              routeFrom.current = diagramRef.current;
+              beginChange();
+            }}
+            onChange={(d) => {
+              commit((cur) => markMoved(cur, d), 'replace');
+            }}
+            onEndChange={() => {
+              // The drag is done: route what it touched, and lines it now sits on, against where things started.
+              const start = routeFrom.current;
+              routeFrom.current = null;
+              if (start && liveRouting.current) commit((cur) => liveRoute(start, cur), 'replace', undefined, { route: false });
+            }}
             onConnect={(from, to, route) => {
               const edge = createEdge(from, to, { ...edgeStyle, ...route });
               commit((d) => ({ ...d, edges: [...d.edges, edge] }));
