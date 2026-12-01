@@ -10,18 +10,66 @@ const FOLDER_LABELS: Record<string, string> = {
   category: 'Categories',
 };
 
-/** "AmazonEC2" → "Amazon EC2", "AWSLambda" → "AWS Lambda". */
+/** Product names written as one word, which splitting on case would break up. */
+const ONE_WORD = [
+  'CloudFront', 'CloudWatch', 'CloudFormation', 'CloudTrail', 'CloudShell', 'CloudSearch', 'CloudMap', 'CloudHSM',
+  'CodeBuild', 'CodeCommit', 'CodeDeploy', 'CodePipeline', 'CodeGuru', 'CodeCatalyst', 'CodeWhisperer', 'CodeArtifact', 'CodeStar',
+  'DynamoDB', 'DocumentDB', 'DocDB', 'ElastiCache', 'SageMaker', 'OpenSearch', 'EventBridge', 'AppFlow', 'AppSync', 'AppStream',
+  'AppConfig', 'AppFabric', 'DeepRacer', 'DeepLens', 'DeepComposer', 'GuardDuty', 'QuickSight', 'WorkSpaces', 'WorkMail', 'WorkDocs',
+  'MXNet', 'PyTorch', 'TensorFlow', 'OpenShift', 'OpenTelemetry', 'OpenZFS', 'NetApp', 'PostgreSQL', 'MySQL', 'MariaDB', 'VMware',
+  'FSx', 'IoT', 'SDKs', 'APIs', 'EC2', 'S3', '.NET', 'MSK', 'HealthLake', 'HealthOmics', 'SiteWise', 'DataSync', 'DataZone',
+  'MediaConnect', 'MediaConvert', 'MediaLive', 'MediaPackage', 'MediaStore', 'MediaTailor', 'AWSSTS',
+];
+/** Glued words that end in a connector but are words of their own. */
+const NOT_GLUED = new Set(['Command', 'Demand', 'Expand', 'Brand', 'Island', 'Operand', 'Hand', 'Band', 'Land', 'Grand', 'Stand', 'Proof']);
+
+/**
+ * A readable name from an icon file name: "AmazonEC2" → "Amazon EC2",
+ * "AmazonManagedStreamingforApacheKafka" → "Amazon Managed Streaming for Apache Kafka",
+ * "AWSLambdaLambdaFunction" → "AWS Lambda Function".
+ */
 export function humanizeIconName(file: string): string {
-  return file
-    .replace(/\.svg$/i, '')
+  let s = file.replace(/\.svg$/i, '').replace(/(?:alternate|Aternate|Alternate)$/, ' Alternate');
+  // Hold product names aside as placeholders, so splitting leaves them whole.
+  const held: string[] = [];
+  for (const w of [...ONE_WORD].sort((a, b) => b.length - a.length)) {
+    s = s.split(w).join(` \u0000${held.push(w) - 1}\u0001 `);
+  }
+  s = s
     .replace(/^(Amazon|AWS)(?=[A-Z0-9])/, '$1 ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-    .replace(/\s+/g, ' ')
-    .replace(/\b(Io T|Cloud (?:Front|Watch|Formation|Trail|Shell|Search|Map|HSM)|Dynamo DB|Elasti Cache|Sage Maker|Open Search|Event Bridge|Code (?:Build|Commit|Deploy|Pipeline|Guru|Catalyst|Whisperer)|Doc DB)\b/g, (m) =>
-      m.replace(' ', ''),
-    )
-    .trim();
+    .replace(/(\d)([A-Z][a-z])/g, '$1 $2');
+  const words = s.split(/\s+/).filter(Boolean).flatMap((w) => {
+    if (NOT_GLUED.has(w)) return [w];
+    // "Servicefor", "Costand", "Instancewith", "Internetof", "Serviceon" (before AWS).
+    const m = /^(.{3,}?)(for|and|with|of|on|or)$/.exec(w);
+    if (!m || w.includes('\u0000')) return [w];
+    if (m[2] === 'on' || m[2] === 'or') return [w];
+    return [m[1], m[2]];
+  });
+  // "…on AWS": the only place a glued "on" shows up.
+  for (let i = 0; i < words.length - 1; i++) {
+    const m = /^(.{3,})on$/.exec(words[i]);
+    if (m && words[i + 1] === 'AWS') words.splice(i, 1, m[1], 'on');
+  }
+  let out = words.join(' ').replace(/\u0000(\d+)\u0001/g, (_, i) => held[Number(i)]);
+  out = out
+    .replace(/ Alternate$/, ' (alternate)')
+    .replace(/\bDatabasemigrationworkfloworjob\b/, 'Database migration workflow or job')
+    .replace(/\b(Backup)support\b/g, '$1 support')
+    .replace(/\blinkeddatasets\b/, 'linked datasets')
+    .replace(/\binstancecontents\b/, 'instance contents')
+    .replace(/\bfor NET\b/, 'for .NET')
+    .replace(/\bAWSSTS\b/, 'AWS STS')
+    .replace(/\bRoute53\b/g, 'Route 53')
+    .replace(/\bCopi IoT CLI\b/, 'Copilot CLI');
+  // A service's resources repeat its name: "Lambda Lambda Function", "Amazon Aurora Amazon Aurora Instance".
+  for (let n = 3; n >= 1; n--) {
+    const re = new RegExp(`\\b((?:\\S+ ){${n - 1}}\\S+) \\1\\b`, 'g');
+    out = out.replace(re, '$1');
+  }
+  return out.replace(/\s+/g, ' ').trim();
 }
 
 /**

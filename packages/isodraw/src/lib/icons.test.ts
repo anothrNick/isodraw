@@ -23,6 +23,21 @@ describe('humanizeIconName', () => {
     ['AmazonDynamoDB.svg', 'Amazon DynamoDB'],
     ['AmazonCloudFront.svg', 'Amazon CloudFront'],
     ['ElasticLoadBalancingApplicationLoadBalancer.svg', 'Elastic Load Balancing Application Load Balancer'],
+    ['AmazonManagedStreamingforApacheKafka.svg', 'Amazon Managed Streaming for Apache Kafka'],
+    ['AmazonFSxforNetAppONTAP.svg', 'Amazon FSx for NetApp ONTAP'],
+    ['AWSCostandUsageReport.svg', 'AWS Cost and Usage Report'],
+    ['AWSToolsandSDKs.svg', 'AWS Tools and SDKs'],
+    ['PyTorchonAWS.svg', 'PyTorch on AWS'],
+    ['RedHatOpenShiftServiceonAWS.svg', 'Red Hat OpenShift Service on AWS'],
+    ['InternetofThings.svg', 'Internet of Things'],
+    ['AmazonEC2InstancewithCloudWatch.svg', 'Amazon EC2 Instance with CloudWatch'],
+    ['AmazonElastiCacheElastiCacheforRedis.svg', 'Amazon ElastiCache for Redis'],
+    ['AWSLambdaLambdaFunction.svg', 'AWS Lambda Function'],
+    ['AmazonAuroraAmazonAuroraInstancealternate.svg', 'Amazon Aurora Instance (alternate)'],
+    ['AmazonRoute53HostedZone.svg', 'Amazon Route 53 Hosted Zone'],
+    ['AWSIoTSiteWiseAsset.svg', 'AWS IoT SiteWise Asset'],
+    ['ApplicationIntegration.svg', 'Application Integration'],
+    ['AWSCommandLineInterface.svg', 'AWS Command Line Interface'],
   ])('%s → %s', (file, name) => {
     expect(humanizeIconName(file)).toBe(name);
   });
@@ -46,7 +61,7 @@ describe('loadAwsIconLibrary', () => {
     expect(lib.icons.map((i) => [i.name, i.category])).toEqual([
       ['Amazon EC2', 'Services'],
       ['AWS Lambda', 'Services'],
-      ['Amazon S3Bucket', 'Resources'],
+      ['Amazon S3 Bucket', 'Resources'],
     ]);
     expect(lib.icons[1].src).toBe('https://cdn.jsdelivr.net/npm/aws-icons@9.9.9/icons/architecture-service/AWSLambda.svg');
   });

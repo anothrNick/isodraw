@@ -1,8 +1,10 @@
-import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
+import { Fragment, Suspense, lazy, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react';
 import { DRAG_MIME, IsoCanvas, type Selection, type Tool } from './IsoCanvas';
 import { boundsOf, containerOf, descendantsOf, isContainer } from './containers';
 import { exportDocsMarkdown, nodeTitle, sameTarget, targetKey, withDoc } from './docs';
-import { exportJson, exportPng, exportSvg, downloadBlob, readFileAsDataUrl } from './export';
+import { searchIcons } from './iconSearch';
+import { alignMoves, distributeMoves, type AlignMode } from './align';
+import { exportFileName, exportJson, exportPng, exportSvg, downloadBlob, readFileAsDataUrl } from './export';
 import { Projector, type Pt, footprint, isFlat, shade, uid } from './geometry';
 import { endMarkerOf, lineStyleOf, startMarkerOf } from './routing';
 import { CANVAS_BG, ThemeContext, useResolvedTheme, type Theme } from './theme';
@@ -17,8 +19,8 @@ import { canHaveDetail, levelAt, levelKey, levelNodes, liftEmbeds, sameLevel, va
 import { ShapePreview } from './render';
 import { IsoDiagramPresentation } from './Present';
 import { isSlide, refitSlides, regionAround, slideContents, slideOrder, slidePages, withSlideOrder, type SlideRef } from './slides';
-import { EDGE_STYLE_KEYS, KIND_NAMES, SHAPES, SWATCHES, createEdge, createImageNode, createShape, emptyDiagram, parseDiagram } from './shapes';
-import type { Camera, Diagram, DiagramEdge, DiagramNode, DocTarget, EdgeAnimation, IconDef, IconLibrary, MarkerKind, Rotation, ShapeKind, ViewMode } from './types';
+import { EDGE_STYLE_KEYS, KIND_NAMES, SHAPES, SWATCHES, createEdge, createImageNode, createShape, emptyDiagram, inFreeSpot, parseDiagram } from './shapes';
+import type { Camera, Diagram, DiagramEdge, DiagramNode, DocTarget, EdgeAnimation, IconDef, IconLibrary, LineStyle, MarkerKind, Rotation, ShapeKind, ViewMode } from './types';
 import { Field, Icon, NumberInput, ToolButton } from './ui';
 
 export interface IsoDiagramEditorProps {
@@ -70,6 +72,8 @@ export interface IsoDiagramEditorProps {
    * editor presents in an overlay of its own; hosts with a page for it pass this.
    */
   onPresent?: (slideId?: string) => void;
+  /** The diagram's title, for exported file names ("Payments - Checkout.png"). */
+  title?: string;
   /** Show the toolbar's Present button (default true); hosts with their own can hide it. */
   presentButton?: boolean;
   className?: string;
@@ -223,8 +227,30 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
   const [search, setSearch] = useState('');
   const [cloudLibs, setCloudLibs] = useState<Partial<Record<CloudId, CloudLib>>>({});
   const [localIcons, setLocalIcons] = useState<IconDef[]>(props.userIcons ?? []);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToastText] = useState<string | null>(null);
+  /** A button on the toast, such as Undo; it goes away with the toast. */
+  const [toastAction, setToastAction] = useState<{ label: string; run: () => void } | null>(null);
+  const setToast = (text: string | null, action?: { label: string; run: () => void }) => {
+    setToastText(text);
+    setToastAction(action ?? null);
+  };
   const [exportOpen, setExportOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // Toolbar menus close on a click anywhere else, or Escape.
+  useEffect(() => {
+    if (!exportOpen && !moreOpen) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key !== 'Escape' : (e.target as Element).closest?.('.isd-menu, .isd-toolbar')) return;
+      setExportOpen(false);
+      setMoreOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [exportOpen, moreOpen]);
   const rootRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   /** Narrow editors show the side panels as drawers over the canvas. */
@@ -255,11 +281,18 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
     props.onUserIconsChange?.(icons);
   };
 
+  /** Set once the user pans or zooms; until then the view keeps fitting the diagram as it loads and the stage settles. */
+  const cameraTouched = useRef(false);
+  const [refit, setRefit] = useState(0);
+
   // Sync controlled value.
   useEffect(() => {
     if (props.value && props.value !== lastEmitted.current && props.value !== hist.d) {
       const d = liftEmbeds(props.value);
       setHist((h) => ({ d, at: [], past: [...h.past, { d: h.d, at: h.at }].slice(-HISTORY_LIMIT), future: [] }));
+      // A different diagram arrived (a loaded draft, another file): frame it.
+      cameraTouched.current = false;
+      setRefit((n) => n + 1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.value]);
@@ -292,9 +325,12 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2200);
+    const t = setTimeout(() => {
+      setToastText(null);
+      setToastAction(null);
+    }, toastAction ? 6000 : 2200);
     return () => clearTimeout(t);
-  }, [toast]);
+  }, [toast, toastAction]);
 
   /**
    * Apply a change to the diagram at level `where` (default: the one showing).
@@ -544,18 +580,26 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
     [],
   );
 
-  // Fit once the stage has been laid out.
+  // Fit once the stage has been laid out, and again as it settles (panels opening, the window
+  // resizing) until the user moves the view themselves.
+  const fitNow = useRef<() => void>(() => {});
+  fitNow.current = () => fitTo(levelAt(hist.d, pathRef.current) ?? hist.d, proj);
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
     const ro = new ResizeObserver(([entry]) => {
       if (entry.contentRect.width < 10 || entry.contentRect.height < 10) return;
-      ro.disconnect();
-      fitTo(levelAt(hist.d, pathRef.current) ?? hist.d, proj);
+      if (!cameraTouched.current) fitNow.current();
     });
     ro.observe(el);
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useLayoutEffect(() => {
+    if (refit) fitNow.current();
+  }, [refit]);
+  const moveCamera = useCallback((c: Camera) => {
+    cameraTouched.current = true;
+    setCamera(c);
   }, []);
 
   /** World point at the center of the viewport. */
@@ -576,6 +620,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
   };
 
   const zoomBy = (k: number) => {
+    cameraTouched.current = true;
     const { w, h } = stageSize();
     const zoom = Math.min(4, Math.max(0.15, camera.zoom * k));
     const f = zoom / camera.zoom;
@@ -592,12 +637,14 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
     setTool('select');
   };
 
-  const placePayload = (p: PalettePayload, at: Pt) => {
+  /** Add a palette item at a point; a click (rather than a drop) finds it a free spot near the middle of the view. */
+  const placePayload = (p: PalettePayload, at: Pt, free = false) => {
     if (readOnly) return;
     if (compact) setPaletteOpen(false);
-    if (p.type === 'shape' && p.kind) addNode(createShape(p.kind, at.x, at.y));
-    if (p.type === 'icon' && p.src) addNode(createImageNode(p.src, p.name ?? '', at.x, at.y));
-    if (p.type === 'lifeline') addNode(createShape('block', at.x, at.y, { w: 2.4, d: 1.2, h: 0.4, label: 'Participant', lifeline: 12 }));
+    const place = (n: DiagramNode) => addNode(free ? inFreeSpot(n, diagram.nodes) : n);
+    if (p.type === 'shape' && p.kind) place(createShape(p.kind, at.x, at.y));
+    if (p.type === 'icon' && p.src) place(createImageNode(p.src, p.name ?? '', at.x, at.y));
+    if (p.type === 'lifeline') place(createShape('block', at.x, at.y, { w: 2.4, d: 1.2, h: 0.4, label: 'Participant', lifeline: 12 }));
   };
 
   // Moving or resizing by hand makes an item manual: automatic layout won't move it again.
@@ -664,6 +711,33 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
     clipboard.current = { nodes, edges };
   };
 
+  /** Move items by their own amounts, taking along what's inside them and the bends of lines among them. */
+  const applyMoves = (moves: Map<string, Pt>) => {
+    if (!moves.size) return;
+    const by = new Map<string, Pt>();
+    for (const [id, v] of moves) for (const m of [id, ...descendantsOf([id], diagram.nodes)]) if (!by.has(m)) by.set(m, v);
+    commit((d) => ({
+      ...d,
+      nodes: d.nodes.map((n) => {
+        const v = by.get(n.id);
+        return v && !n.locked ? { ...n, x: n.x + v.x, y: n.y + v.y, placed: undefined } : n;
+      }),
+      edges: d.edges.map((e) => {
+        const a = by.get(e.from);
+        const b = by.get(e.to);
+        return e.waypoints && a && b && a.x === b.x && a.y === b.y ? { ...e, waypoints: e.waypoints.map((w) => ({ x: w.x + a.x, y: w.y + a.y })) } : e;
+      }),
+    }));
+  };
+  const selectedNodes = () => diagram.nodes.filter((n) => selection.nodes.includes(n.id) && !isSlide(n));
+  const align = (mode: AlignMode) => applyMoves(alignMoves(selectedNodes(), mode));
+  const distribute = (axis: 'x' | 'y') => applyMoves(distributeMoves(selectedNodes(), axis));
+  const patchEdges = (ids: string[], patch: Partial<DiagramEdge>) => {
+    const style = Object.fromEntries(Object.entries(patch).filter(([k]) => (EDGE_STYLE_KEYS as readonly string[]).includes(k)));
+    if (Object.keys(style).length) setEdgeStyle((s) => ({ ...s, ...style }));
+    commit((d) => ({ ...d, edges: d.edges.map((e) => (ids.includes(e.id) ? { ...e, ...patch } : e)) }));
+  };
+
   /** Wrap the selection in a new container area. */
   const groupSelection = () => {
     const picked = diagram.nodes.filter((n) => selection.nodes.includes(n.id));
@@ -687,6 +761,9 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
   };
 
   /** Remove selected containers but keep their contents. */
+  // The latest undo, for buttons made before the change they undo had rendered (toasts).
+  const undoRef = useRef(undo);
+  undoRef.current = undo;
   const ungroupSelection = () => {
     const containers = diagram.nodes.filter((n) => selection.nodes.includes(n.id) && isContainer(n));
     if (!containers.length) return;
@@ -712,6 +789,52 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
     });
   };
 
+  /** Style copied with ⌥⌘C, for ⌥⌘V onto other items. */
+  const styleClip = useRef<{ node?: Partial<DiagramNode>; edge?: Partial<DiagramEdge> } | null>(null);
+  const NODE_STYLE_KEYS = ['color', 'labelColor', 'opacity', 'dashed', 'imageStyle', 'fontSize'] as const;
+  const copyStyle = () => {
+    const n = diagram.nodes.find((m) => m.id === selection.nodes[0]);
+    const e = diagram.edges.find((m) => m.id === selection.edges[0]);
+    const pick = <T extends object>(o: T, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, (o as Record<string, unknown>)[k]])) as Partial<T>;
+    if (!n && !e) return;
+    styleClip.current = { node: n && pick(n, NODE_STYLE_KEYS), edge: e && pick(e, EDGE_STYLE_KEYS) };
+    setToast('Style copied. ⌥⌘V pastes it onto the selection.');
+  };
+  const pasteStyle = () => {
+    const clip = styleClip.current;
+    if (!clip) return;
+    const ns = new Set(selection.nodes);
+    const es = new Set(selection.edges);
+    commit((d) => ({
+      ...d,
+      nodes: clip.node ? d.nodes.map((n) => (ns.has(n.id) && !isSlide(n) ? { ...n, ...clip.node } : n)) : d.nodes,
+      edges: clip.edge ? d.edges.map((e) => (es.has(e.id) ? { ...e, ...clip.edge } : e)) : d.edges,
+    }));
+  };
+  /** Frame the selection, or everything when nothing is selected. */
+  const zoomToSelection = () => {
+    const ids = withContents(selection.nodes);
+    const nodes = diagram.nodes.filter((n) => ids.has(n.id) || selection.edges.some((id) => diagram.edges.find((e) => e.id === id && (e.from === n.id || e.to === n.id))));
+    cameraTouched.current = true;
+    fitTo(nodes.length ? { ...diagram, nodes } : diagram, proj);
+  };
+  const zoomTo = (zoom: number) => {
+    cameraTouched.current = true;
+    const { w, h } = stageSize();
+    const f = zoom / camera.zoom;
+    setCamera({ zoom, x: w / 2 - (w / 2 - camera.x) * f, y: h / 2 - (h / 2 - camera.y) * f });
+  };
+  /** Put the cursor in the selected item's label field. */
+  const editLabel = () => {
+    setSideOpen(true);
+    setSideTab('properties');
+    requestAnimationFrame(() => {
+      const el = rootRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-label-input]');
+      el?.focus();
+      el?.select();
+    });
+  };
+
   const onKeyDown = (e: RKeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input,textarea,select,[contenteditable="true"]')) return;
     const mod = e.metaKey || e.ctrlKey;
@@ -730,10 +853,32 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
       else openDocs();
     } else if (mod && k === 'a') {
       e.preventDefault();
-      setSelection({ nodes: diagram.nodes.map((n) => n.id), edges: [] });
+      setSelection({ nodes: diagram.nodes.filter((n) => !isSlide(n)).map((n) => n.id), edges: diagram.edges.map((ed) => ed.id) });
+    } else if (mod && (e.key === '=' || e.key === '+')) {
+      e.preventDefault();
+      zoomBy(1.25);
+    } else if (mod && e.key === '-') {
+      e.preventDefault();
+      zoomBy(1 / 1.25);
+    } else if (mod && e.key === '0') {
+      e.preventDefault();
+      zoomTo(1);
+    } else if (e.shiftKey && !mod && (e.code === 'Digit1' || e.key === '!')) {
+      e.preventDefault();
+      cameraTouched.current = true;
+      fitTo(diagram, proj);
+    } else if (e.shiftKey && !mod && (e.code === 'Digit2' || e.key === '@')) {
+      e.preventDefault();
+      zoomToSelection();
+    } else if (e.shiftKey && !mod && (e.code === 'Digit0' || e.key === ')')) {
+      e.preventDefault();
+      zoomTo(1);
     } else if (k === 'enter' && !mod && selNode?.detail) {
       e.preventDefault();
       openDetail(selNode.id);
+    } else if (k === 'enter' && !mod && !readOnly && (selNode || selEdge)) {
+      e.preventDefault();
+      editLabel();
     } else if ((k === 'arrowup' && e.altKey) || (k === 'escape' && path.length && !selection.nodes.length && !selection.edges.length)) {
       e.preventDefault();
       goUp();
@@ -742,6 +887,23 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
     } else if (k === 'delete' || k === 'backspace') {
       e.preventDefault();
       deleteSelection();
+    } else if (mod && e.shiftKey && !e.altKey && k === 'c') {
+      e.preventDefault();
+      void doExport('copy');
+    } else if (mod && e.altKey && e.code === 'KeyC') {
+      e.preventDefault();
+      copyStyle();
+    } else if (mod && e.altKey && e.code === 'KeyV') {
+      e.preventDefault();
+      pasteStyle();
+    } else if (mod && (e.key === ']' || e.key === '[')) {
+      e.preventDefault();
+      reorder(e.key === ']' ? 'front' : 'back');
+    } else if (mod && e.shiftKey && k === 'l') {
+      e.preventDefault();
+      const lock = selection.nodes.some((id) => !diagram.nodes.find((n) => n.id === id)?.locked);
+      updateNodes(selection.nodes, { locked: lock || undefined });
+      setToast(lock ? 'Locked' : 'Unlocked');
     } else if (mod && k === 'c') {
       copySelection();
     } else if (mod && k === 'x') {
@@ -757,6 +919,11 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
       e.preventDefault();
       copySelection();
       paste();
+    } else if (e.altKey && !mod && selection.nodes.length > 1 && ALIGN_KEYS[e.code]) {
+      e.preventDefault();
+      const a = ALIGN_KEYS[e.code];
+      if (e.ctrlKey && (a === 'hcenter' || a === 'vcenter')) distribute(a === 'hcenter' ? 'x' : 'y');
+      else if (!e.ctrlKey) align(a);
     } else if (k === 'escape') {
       setSelection(NO_SELECTION);
       setTool('select');
@@ -787,16 +954,33 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
 
-  const doExport = async (fmt: 'json' | 'svg' | 'png' | 'docs') => {
+  /** Export only what's selected (when something is). */
+  const [exportSelection, setExportSelection] = useState(false);
+  type ExportKind = 'json' | 'svg' | 'png' | 'png4' | 'pngClear' | 'copy' | 'docs';
+  const doExport = async (fmt: ExportKind) => {
     setExportOpen(false);
     try {
+      const title = props.title;
+      const level = path.length ? nodeTitle(levelNodes(root, path).pop()!) : undefined;
       // Docs and JSON cover the whole diagram; images show the level on screen.
-      if (fmt === 'docs') downloadBlob(exportDocsMarkdown(root), 'architecture.md', 'text/markdown');
-      if (fmt === 'json') downloadBlob(exportJson(root), 'diagram.json', 'application/json');
+      if (fmt === 'docs') downloadBlob(exportDocsMarkdown(root), exportFileName(title ?? 'architecture', 'md'), 'text/markdown');
+      if (fmt === 'json') downloadBlob(exportJson(root), exportFileName(title, 'json'), 'application/json');
+      if (!svgRef.current || fmt === 'docs' || fmt === 'json') return;
       // Dark-theme ink is light, so dark exports carry the dark canvas behind it.
       const background = theme === 'dark' ? CANVAS_BG.dark : undefined;
-      if (fmt === 'svg' && svgRef.current) downloadBlob(await exportSvg(svgRef.current, { background }), 'diagram.svg', 'image/svg+xml');
-      if (fmt === 'png' && svgRef.current) downloadBlob(await exportPng(svgRef.current, { background }), 'diagram.png');
+      const picked = exportSelection && selection.nodes.length ? withContents(selection.nodes) : null;
+      const only = picked ? { nodes: picked, edges: new Set(diagram.edges.filter((e) => picked.has(e.from) && picked.has(e.to)).map((e) => e.id)) } : undefined;
+      const svg = svgRef.current;
+      if (fmt === 'svg') downloadBlob(await exportSvg(svg, { background, only }), exportFileName(title, 'svg', level), 'image/svg+xml');
+      if (fmt === 'png') downloadBlob(await exportPng(svg, { background, only }), exportFileName(title, 'png', level));
+      if (fmt === 'png4') downloadBlob(await exportPng(svg, { background, only, scale: 4 }), exportFileName(title, 'png', level));
+      // Transparent keeps the theme's ink: light-theme pictures suit light slides, dark-theme ones dark slides.
+      if (fmt === 'pngClear') downloadBlob(await exportPng(svg, { background: 'transparent', only }), exportFileName(title, 'png', level));
+      if (fmt === 'copy') {
+        const blob = await exportPng(svg, { background, only });
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        setToast('Copied as PNG');
+      }
     } catch (err) {
       setToast(`Export failed: ${(err as Error).message}`);
     }
@@ -829,7 +1013,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
       commit(d);
       setSelection(NO_SELECTION);
       fitTo(d, proj);
-      setToast(`Imported ${d.nodes.length} nodes${into}`);
+      setToast(`Imported ${d.nodes.length} components${into}`);
     } catch (err) {
       setToast(err instanceof SyntaxError ? `${file.name} is not valid JSON` : (err as Error).message);
     }
@@ -883,9 +1067,19 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
   const activeLib = libraries.find((l) => l.id === paletteTab);
   const activeCloud = cloudLibs[paletteTab as CloudId];
   const q = search.trim().toLowerCase();
-  const visibleIcons = activeLib
-    ? activeLib.icons.filter((i) => !q || i.name.toLowerCase().includes(q) || i.category?.toLowerCase().includes(q))
-    : [];
+  const visibleIcons = useMemo(() => (activeLib ? searchIcons(activeLib.icons, q) : []), [activeLib, q]);
+  // Searching looks in every library, so load the cloud sets that haven't been opened yet.
+  useEffect(() => {
+    if (q.length < 2) return;
+    for (const c of enabledClouds) if (!cloudLibs[c.id]) loadCloud(c.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q.length >= 2]);
+  /** While searching: the best few matches in each of the other libraries. */
+  const elsewhere = useMemo(
+    () => (q.length < 2 ? [] : libraries.filter((l) => l.id !== paletteTab).map((l) => ({ lib: l, icons: searchIcons(l.icons, q).slice(0, 6) })).filter((r) => r.icons.length)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [q, paletteTab, cloudLibs, myImages],
+  );
   const grouped = useMemo(() => {
     const m = new Map<string, IconDef[]>();
     for (const i of visibleIcons.slice(0, ICON_LIMIT)) {
@@ -1070,7 +1264,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
         {!readOnly && (
           <div className="isd-group">
             <ToolButton icon="pointer" label="Select (V)" active={tool === 'select'} onClick={() => setTool('select')} />
-            <ToolButton icon="link" label="Connect (C): drag from one node to another" active={tool === 'connect'} onClick={() => setTool('connect')} />
+            <ToolButton icon="link" label="Connect (C): drag from one component to another" active={tool === 'connect'} onClick={() => setTool('connect')} />
           </div>
         )}
         {!readOnly && (
@@ -1104,13 +1298,16 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
               }}
             />
           )}
+        </div>
+        {/* Display toggles, Open and Help fold into "More" when the toolbar is narrow (see styles.css). */}
+        <div className="isd-group isd-tb-extra">
           <ToolButton icon="grid" label="Toggle grid" active={showGrid} onClick={() => setShowGrid(!showGrid)} />
           <ToolButton icon="present" label={showSlides ? 'Hide slide outlines' : 'Show slide outlines'} active={showSlides} onClick={() => setShowSlides(!showSlides)} />
           <ToolButton icon={animate ? 'pause' : 'play'} label={animate ? 'Pause connection animations' : 'Play connection animations'} onClick={() => setAnimate(!animate)} />
         </div>
         <div className="isd-spacer" />
         {!readOnly && (
-          <div className="isd-group">
+          <div className="isd-group isd-tb-extra">
             <ToolButton icon="upload" label="Open a diagram, or import Terraform state or plan JSON" onClick={() => fileInput.current?.click()}>
               Open
             </ToolButton>
@@ -1127,12 +1324,17 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
               Docs
             </ToolButton>
           )}
-          <ToolButton icon="help" label="Help and shortcuts (?)" active={helpOpen} onClick={() => setHelpOpen(true)} />
+          <span className="isd-tb-extra">
+            <ToolButton icon="help" label="Help and shortcuts (?)" active={helpOpen} onClick={() => setHelpOpen(true)} />
+          </span>
         </div>
         <div className="isd-group">
-          <ToolButton icon="download" label="Export" active={exportOpen} onClick={() => setExportOpen(!exportOpen)}>
+          <ToolButton icon="download" label="Export" className="isd-keep-label" active={exportOpen} onClick={() => { setMoreOpen(false); setExportOpen(!exportOpen); }}>
             Export
           </ToolButton>
+          <span className="isd-tb-more">
+            <ToolButton icon="more" label="More" active={moreOpen} onClick={() => { setExportOpen(false); setMoreOpen(!moreOpen); }} />
+          </span>
         </div>
         <div className="isd-group">
           <ToolButton icon="panelR" label={sideOpen ? 'Hide sidebar' : 'Show sidebar'} active={sideOpen} onClick={() => setSideOpen(!sideOpen)} />
@@ -1164,9 +1366,27 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
       {exportOpen && (
         <div className="isd-menu" onMouseLeave={() => setExportOpen(false)}>
           <button type="button" onClick={() => doExport('png')}>PNG image</button>
+          <button type="button" onClick={() => doExport('png4')}>PNG, high resolution (4×)</button>
+          <button type="button" onClick={() => doExport('pngClear')}>PNG, transparent background</button>
           <button type="button" onClick={() => doExport('svg')}>SVG vector</button>
+          {typeof ClipboardItem !== 'undefined' && <button type="button" onClick={() => doExport('copy')}>Copy as PNG <kbd>⇧⌘C</kbd></button>}
+          {selection.nodes.length > 0 && (
+            <label className="isd-menu-check">
+              <input type="checkbox" checked={exportSelection} onChange={(e) => setExportSelection(e.target.checked)} /> Selection only
+            </label>
+          )}
+          <hr />
           <button type="button" onClick={() => doExport('json')}>Diagram JSON</button>
           <button type="button" onClick={() => doExport('docs')}>Docs (Markdown)</button>
+        </div>
+      )}
+      {moreOpen && (
+        <div className="isd-menu" onMouseLeave={() => setMoreOpen(false)}>
+          {!readOnly && <button type="button" onClick={() => { setMoreOpen(false); fileInput.current?.click(); }}>Open a file…</button>}
+          <button type="button" onClick={() => setShowGrid(!showGrid)}>{showGrid ? 'Hide' : 'Show'} grid</button>
+          <button type="button" onClick={() => setShowSlides(!showSlides)}>{showSlides ? 'Hide' : 'Show'} slide outlines</button>
+          <button type="button" onClick={() => setAnimate(!animate)}>{animate ? 'Pause' : 'Play'} animations</button>
+          <button type="button" onClick={() => { setMoreOpen(false); setHelpOpen(true); }}>Help and shortcuts <kbd>?</kbd></button>
         </div>
       )}
       </div>
@@ -1193,7 +1413,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                         className="isd-tile"
                         draggable
                         onDragStart={dragStart({ type: 'shape', kind: s.kind })}
-                        onClick={() => placePayload({ type: 'shape', kind: s.kind }, viewCenter())}
+                        onClick={() => placePayload({ type: 'shape', kind: s.kind }, viewCenter(), true)}
                         title="Slide — a region to present; click or drag onto canvas, then fit it around what it should show"
                       >
                         <svg width={44} height={44} viewBox="0 0 44 44" aria-hidden>
@@ -1210,10 +1430,10 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                       className="isd-tile"
                       draggable
                       onDragStart={dragStart({ type: 'shape', kind: s.kind })}
-                      onClick={() => placePayload({ type: 'shape', kind: s.kind }, viewCenter())}
+                      onClick={() => placePayload({ type: 'shape', kind: s.kind }, viewCenter(), true)}
                       title={`${s.name} — click or drag onto canvas`}
                     >
-                      <ShapePreview node={createShape(s.kind, 0, 0, { id: `pv-${s.kind}`, ...(s.kind === 'note' ? { text: 'Note', fontSize: 0.9 } : { text: 'Aa', fontSize: 1.4 }) })} />
+                      <ShapePreview node={createShape(s.kind, 0, 0, { id: `pv-${s.kind}`, ...(s.kind === 'note' ? { text: 'Note', fontSize: 0.9 } : { text: 'Aa', fontSize: 1.4 }), ...(s.kind === 'text' && theme === 'dark' ? { color: '#e2e8f0' } : {}) })} />
                       <span>{s.name}</span>
                     </button>
                     )
@@ -1224,7 +1444,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                     className="isd-tile"
                     draggable
                     onDragStart={dragStart({ type: 'lifeline' })}
-                    onClick={() => placePayload({ type: 'lifeline' }, viewCenter())}
+                    onClick={() => placePayload({ type: 'lifeline' }, viewCenter(), true)}
                     title="Lifeline — a participant for sequence diagrams; click or drag onto canvas"
                   >
                     <svg width={44} height={44} viewBox="0 0 44 44" aria-hidden>
@@ -1249,7 +1469,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
             ) : (
               <>
                 <div className="isd-search">
-                  <input className="isd-input" placeholder={`Search ${activeLib?.name ?? ''}…`} value={search} onChange={(e) => setSearch(e.target.value)} />
+                  <input className="isd-input" placeholder={`Search ${activeLib?.name ?? ''} (try postgres, k8s, kafka)…`} aria-label={`Search ${activeLib?.name ?? ''} icons`} value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
                 <div className="isd-palette-scroll">
                   {paletteTab === 'mine' && (
@@ -1275,9 +1495,9 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                               title={i.name}
                               draggable
                               onDragStart={dragStart({ type: 'icon', src: i.src, name: i.name })}
-                              onClick={() => placePayload({ type: 'icon', src: i.src, name: i.name }, viewCenter())}
+                              onClick={() => placePayload({ type: 'icon', src: i.src, name: i.name }, viewCenter(), true)}
                             >
-                              <img src={imageHref(i.src)} alt="" loading="lazy" draggable={false} />
+                              <img src={imageHref(i.src, undefined, theme)} alt="" loading="lazy" draggable={false} />
                               <span>{i.name.replace(/^(Amazon|AWS|Azure|Google Cloud) /, '')}</span>
                             </button>
                           );
@@ -1292,7 +1512,9 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                                 title={`Remove ${i.name} from Images`}
                                 aria-label={`Remove ${i.name} from Images`}
                                 onClick={() => {
-                                  if (window.confirm(`Remove "${i.name}" from Images? Diagrams that use it keep it.`)) setUserIcons(userIcons.filter((u) => u.id !== i.id));
+                                  const before = userIcons;
+                                  setUserIcons(userIcons.filter((u) => u.id !== i.id));
+                                  setToast(`Removed ${i.name} from Images. Diagrams that use it keep it.`, { label: 'Undo', run: () => setUserIcons(before) });
                                 }}
                               >
                                 <Icon name="close" size={12} />
@@ -1304,6 +1526,32 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                     </div>
                   ))}
                   {visibleIcons.length > ICON_LIMIT && <p className="isd-hint">Showing {ICON_LIMIT} of {visibleIcons.length}. Refine your search.</p>}
+                  {elsewhere.map(({ lib, icons }) => (
+                    <div key={lib.id} className="isd-elsewhere">
+                      <div className="isd-section-title isd-elsewhere-title">
+                        In {lib.name}
+                        <button type="button" className="isd-link" onClick={() => setPaletteTab(lib.id)}>
+                          Show all
+                        </button>
+                      </div>
+                      <div className="isd-icon-grid">
+                        {icons.map((i) => (
+                          <button
+                            key={i.id}
+                            type="button"
+                            className="isd-icon-tile"
+                            title={i.name}
+                            draggable
+                            onDragStart={dragStart({ type: 'icon', src: i.src, name: i.name })}
+                            onClick={() => placePayload({ type: 'icon', src: i.src, name: i.name }, viewCenter(), true)}
+                          >
+                            <img src={imageHref(i.src, undefined, theme)} alt="" loading="lazy" draggable={false} />
+                            <span>{i.name.replace(/^(Amazon|AWS|Azure|Google Cloud) /, '')}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                   {activeCloud?.status === 'loading' && <p className="isd-hint">Loading {activeLib?.name} icons…</p>}
                   {activeCloud?.status === 'error' && (
                     <div className="isd-hint">
@@ -1333,7 +1581,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
             view={view}
             rotation={rotation}
             camera={camera}
-            onCameraChange={setCamera}
+            onCameraChange={moveCamera}
             selection={selection}
             onSelectionChange={setSelection}
             tool={tool}
@@ -1391,10 +1639,26 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
             </div>
           )}
           <div className="isd-status">
-            {view === '3d' ? `2.5D · ${['N', 'E', 'S', 'W'][rotation]}` : 'Flat'} · {diagram.nodes.filter((n) => !isSlide(n)).length} nodes · {diagram.edges.length} connections
+            {view === '3d' ? `2.5D · ${['N', 'E', 'S', 'W'][rotation]}` : 'Flat'} · {plural(diagram.nodes.filter((n) => !isSlide(n)).length, 'component')} · {plural(diagram.edges.length, 'connection')}
             {diagram.nodes.some(isSlide) && ` · ${diagram.nodes.filter(isSlide).length} slide${diagram.nodes.filter(isSlide).length === 1 ? '' : 's'}`}
           </div>
-          {toast && <div className="isd-toast">{toast}</div>}
+          {toast && (
+            <div className="isd-toast" role="status">
+              {toast}
+              {toastAction && (
+                <button
+                  type="button"
+                  className="isd-toast-action"
+                  onClick={() => {
+                    toastAction.run();
+                    setToast(null);
+                  }}
+                >
+                  {toastAction.label}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* ---------- sidebar: properties and docs ---------- */}
@@ -1493,35 +1757,27 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                 onRoute={(patch) => commitEdge(selEdge.id, patch)}
                 onDelete={deleteSelection}
               />
-            ) : selection.nodes.length > 1 ? (
-              <div className="isd-panel">
-                <h3>{selection.nodes.length} nodes selected</h3>
-                <Field label="Color">
-                  <Swatches value="" onChange={(color) => updateNodes(selection.nodes, { color })} />
-                </Field>
-                <Field label="Elevation">
-                  <NumberInput value={diagram.nodes.find((n) => n.id === selection.nodes[0])?.z ?? 0} onChange={(z) => updateNodes(selection.nodes, { z })} />
-                </Field>
-                <button type="button" className="isd-btn" onClick={groupSelection} title="Wrap the selection in a new area (⌘G)">
-                  <Icon name="group" /> Group into area
-                </button>
-                <button type="button" className="isd-btn" onClick={slideAroundSelection} title="Add a slide around the selection, to present it">
-                  <Icon name="present" /> Add a slide around these
-                </button>
-                <div className="isd-row">
-                  <button type="button" className="isd-btn" onClick={() => { copySelection(); paste(); }}>
-                    <Icon name="copy" /> Duplicate
-                  </button>
-                  <button type="button" className="isd-btn is-danger" onClick={deleteSelection}>
-                    <Icon name="trash" /> Delete
-                  </button>
-                </div>
-              </div>
+            ) : selection.nodes.length > 1 || selection.edges.length > 1 ? (
+              <MultiInspector
+                nodes={diagram.nodes.filter((n) => selection.nodes.includes(n.id))}
+                edges={diagram.edges.filter((e) => selection.edges.includes(e.id))}
+                onNodes={(patch) => updateNodes(selection.nodes, patch)}
+                onEdges={(patch) => patchEdges(selection.edges, patch)}
+                onAlign={align}
+                onDistribute={distribute}
+                onGroup={groupSelection}
+                onSlide={slideAroundSelection}
+                onDuplicate={() => {
+                  copySelection();
+                  paste();
+                }}
+                onDelete={deleteSelection}
+              />
             ) : (
               <div className="isd-panel">
                 <h3>{path.length ? `Inside ${levelCrumbs[levelCrumbs.length - 1]}` : 'Diagram'}</h3>
                 <p className="isd-hint">
-                  Click a shape or icon to add it, or drag it onto the canvas. Select a node to edit it. Press <kbd>?</kbd> for shortcuts.
+                  Click a shape or icon to add it, or drag it onto the canvas. Select a component to edit it. Press <kbd>?</kbd> for shortcuts.
                 </p>
                 <SlideList slides={slides} root={root} path={path} selected={selection.nodes} onShow={showSlide} onMove={moveSlide} onPresent={present} />
                 {diagram.nodes.length > 0 && (
@@ -1529,9 +1785,9 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                     type="button"
                     className="isd-btn is-danger"
                     onClick={() => {
-                      if (window.confirm(path.length ? `Clear everything inside ${levelCrumbs[levelCrumbs.length - 1]}?` : 'Clear the whole diagram?')) {
-                        commit((d) => ({ ...emptyDiagram(), ...(d.view ? { view: d.view } : {}) }));
-                      }
+                      commit((d) => ({ ...emptyDiagram(), ...(d.view ? { view: d.view } : {}) }));
+                      setSelection(NO_SELECTION);
+                      setToast(path.length ? `Cleared ${levelCrumbs[levelCrumbs.length - 1]}` : 'Diagram cleared', { label: 'Undo', run: () => undoRef.current() });
                     }}
                   >
                     <Icon name="trash" /> Clear diagram
@@ -1555,6 +1811,11 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
   );
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** ⌥ + a letter aligns the selection (⌃⌥H / ⌃⌥V space it evenly). */
+const ALIGN_KEYS: Record<string, AlignMode> = { KeyA: 'left', KeyH: 'hcenter', KeyD: 'right', KeyW: 'top', KeyV: 'vcenter', KeyS: 'bottom' };
+
 // ---------- help ----------
 
 /** Shortcuts, grouped. `edit` rows only apply when the diagram can be edited. */
@@ -1564,6 +1825,8 @@ const HELP: { title: string; edit?: boolean; keys: [string, string][] }[] = [
     keys: [
       ['Drag empty space', 'Pan'],
       ['Scroll / pinch', 'Zoom'],
+      ['⌘+ / ⌘− / ⌘0', 'Zoom in / out / to 100%'],
+      ['⇧1 / ⇧2', 'Fit everything / zoom to the selection'],
       ['Tab', 'Switch between 2D and 2.5D'],
       ['R / ⇧R', 'Rotate the 2.5D view'],
       ['Enter / double-click', "Go into a component's detail diagram"],
@@ -1580,6 +1843,16 @@ const HELP: { title: string; edit?: boolean; keys: [string, string][] }[] = [
       ['⌥ + drag', 'Move without snapping'],
       ['⌘D / ⌘C / ⌘V', 'Duplicate / copy / paste'],
       ['⌘G / ⇧⌘G', 'Group into an area / ungroup'],
+      ['Enter', 'Edit the label of what is selected'],
+      ['⌘A', 'Select everything on this level'],
+      ['⌥A ⌥H ⌥D', 'Align left / centers / right'],
+      ['⌥W ⌥V ⌥S', 'Align top / middles / bottom'],
+      ['⌃⌥H / ⌃⌥V', 'Space evenly across / down'],
+      ['Drag near an edge', 'Snap to other items (⌥ to move freely)'],
+      ['⌥⌘C / ⌥⌘V', 'Copy / paste style'],
+      ['⌘] / ⌘[', 'Bring to front / send to back'],
+      ['⇧⌘L', 'Lock or unlock'],
+      ['⇧⌘C', 'Copy as PNG'],
       ['Delete', 'Delete the selection'],
       ['⌘Z / ⇧⌘Z', 'Undo / redo'],
     ],
@@ -1701,6 +1974,7 @@ function NodeInspector({
   onFitContents: () => void;
   onUngroup: () => void;
 }) {
+  const theme = useContext(ThemeContext);
   const flat = isFlat(node);
   const isArea = node.kind === 'area' || node.kind === 'circleArea' || node.kind === 'frame';
   const hasText = node.kind === 'text' || node.kind === 'note';
@@ -1735,11 +2009,11 @@ function NodeInspector({
       )}
       {hasText ? (
         <Field label="Text">
-          <textarea className="isd-input" rows={3} value={node.text ?? ''} onChange={(e) => onChange({ text: e.target.value }, 'text')} />
+          <textarea className="isd-input" data-label-input rows={3} value={node.text ?? ''} onChange={(e) => onChange({ text: e.target.value }, 'text')} />
         </Field>
       ) : (
         <Field label="Label">
-          <input className="isd-input" value={node.label ?? ''} placeholder="Add a label" onChange={(e) => onChange({ label: e.target.value }, 'label')} />
+          <input className="isd-input" data-label-input value={node.label ?? ''} placeholder="Add a label" onChange={(e) => onChange({ label: e.target.value }, 'label')} />
         </Field>
       )}
       {solidKinds.includes(node.kind) && (
@@ -1777,7 +2051,7 @@ function NodeInspector({
             </Field>
           )}
           <div className="isd-image-preview">
-            <img src={imageHref(node.src, node.color)} alt="" />
+            <img src={imageHref(node.src, node.color, theme)} alt="" />
           </div>
         </>
       )}
@@ -2059,7 +2333,7 @@ function SlideInspector({
         Slide {number} of {total}
       </h3>
       <Field label="Title">
-        <input className="isd-input" value={node.label ?? ''} placeholder="What this slide shows" onChange={(e) => onChange({ label: e.target.value }, 'label')} />
+        <input className="isd-input" data-label-input value={node.label ?? ''} placeholder="What this slide shows" onChange={(e) => onChange({ label: e.target.value }, 'label')} />
       </Field>
       {/* What it shows: its own list of items, or whatever is under its outline. */}
       <div className="isd-field" role="group" aria-label="Shows">
@@ -2244,6 +2518,172 @@ function SlideInspector({
   );
 }
 
+/** Several items selected: what they share, with "Mixed" where they differ, and arranging them. */
+function MultiInspector({
+  nodes,
+  edges,
+  onNodes,
+  onEdges,
+  onAlign,
+  onDistribute,
+  onGroup,
+  onSlide,
+  onDuplicate,
+  onDelete,
+}: {
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+  onNodes: (patch: Partial<DiagramNode>) => void;
+  onEdges: (patch: Partial<DiagramEdge>) => void;
+  onAlign: (mode: AlignMode) => void;
+  onDistribute: (axis: 'x' | 'y') => void;
+  onGroup: () => void;
+  onSlide: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}) {
+  /** The value every item has, or undefined when they differ. */
+  const same = <T, K extends keyof T>(list: T[], key: K, fallback?: T[K]): T[K] | undefined => {
+    const vals = list.map((x) => x[key] ?? fallback);
+    return vals.every((v) => v === vals[0]) ? vals[0] : undefined;
+  };
+  const parts = [nodes.length && `${nodes.length} component${nodes.length > 1 ? 's' : ''}`, edges.length && `${edges.length} connection${edges.length > 1 ? 's' : ''}`].filter(Boolean);
+  const movable = nodes.filter((n) => !isSlide(n));
+  return (
+    <div className="isd-panel">
+      <h3>{parts.join(' and ')} selected</h3>
+      {movable.length > 1 && (
+        <>
+          <div className="isd-section-title">Arrange</div>
+          <div className="isd-align-row">
+            <ToolButton icon="alignL" label="Align left edges (⌥A)" onClick={() => onAlign('left')} />
+            <ToolButton icon="alignC" label="Align centers (⌥H)" onClick={() => onAlign('hcenter')} />
+            <ToolButton icon="alignR" label="Align right edges (⌥D)" onClick={() => onAlign('right')} />
+            <span className="isd-align-gap" />
+            <ToolButton icon="alignT" label="Align top edges (⌥W)" onClick={() => onAlign('top')} />
+            <ToolButton icon="alignM" label="Align middles (⌥V)" onClick={() => onAlign('vcenter')} />
+            <ToolButton icon="alignB" label="Align bottom edges (⌥S)" onClick={() => onAlign('bottom')} />
+            <span className="isd-align-gap" />
+            <ToolButton icon="distH" label="Space evenly across (⌃⌥H)" disabled={movable.length < 3} onClick={() => onDistribute('x')} />
+            <ToolButton icon="distV" label="Space evenly down (⌃⌥V)" disabled={movable.length < 3} onClick={() => onDistribute('y')} />
+          </div>
+          <p className="isd-hint">Locked items stay put, and the others line up on them.</p>
+        </>
+      )}
+      {nodes.length > 0 && (
+        <>
+          {edges.length > 0 && <div className="isd-section-title">Components</div>}
+          <Field label={same(nodes, 'color') ? 'Color' : 'Color · mixed'}>
+            <Swatches value={same(nodes, 'color') ?? ''} onChange={(color) => onNodes({ color })} />
+          </Field>
+          <div className="isd-grid2">
+            <Field label="Elevation">
+              <NumberInput value={same(nodes, 'z') ?? NaN} onChange={(z) => onNodes({ z })} />
+            </Field>
+            <Field label="Label color">
+              <input type="color" className="isd-input" value={same(nodes, 'labelColor') ?? '#1f2937'} onChange={(e) => onNodes({ labelColor: e.target.value })} />
+            </Field>
+          </div>
+          <Field label={`Opacity${same(nodes, 'opacity', 1) === undefined ? ' · mixed' : ''}`}>
+            <input type="range" min={0.1} max={1} step={0.05} value={same(nodes, 'opacity', 1) ?? 1} onChange={(e) => onNodes({ opacity: parseFloat(e.target.value) })} />
+          </Field>
+          <label className="isd-check">
+            <input type="checkbox" checked={nodes.every((n) => n.locked)} onChange={(e) => onNodes({ locked: e.target.checked || undefined })} /> Lock position
+          </label>
+        </>
+      )}
+      {edges.length > 0 && (
+        <>
+          <div className="isd-section-title">{nodes.length ? 'Connections' : 'Line'}</div>
+          <Field label={same(edges, 'color') ? 'Color' : 'Color · mixed'}>
+            <Swatches value={same(edges, 'color') ?? ''} onChange={(color) => onEdges({ color })} />
+          </Field>
+          <Segmented
+            value={(same(edges, 'routing') ?? '') as DiagramEdge['routing']}
+            options={[
+              ['orthogonal', 'Right-angle'],
+              ['straight', 'Straight'],
+              ['curved', 'Curved'],
+            ]}
+            onChange={(routing) => onEdges({ routing })}
+          />
+          <Segmented
+            value={(new Set(edges.map(lineStyleOf)).size === 1 ? lineStyleOf(edges[0]) : '') as LineStyle}
+            options={[
+              ['solid', 'Solid'],
+              ['dashed', 'Dashed'],
+              ['dotted', 'Dotted'],
+            ]}
+            onChange={(lineStyle) => onEdges({ lineStyle, dashed: undefined })}
+          />
+          <Field label={`Width${same(edges, 'width') === undefined ? ' · mixed' : ''}`}>
+            <input type="range" min={1} max={8} step={0.5} value={same(edges, 'width') ?? 2} onChange={(e) => onEdges({ width: parseFloat(e.target.value) })} />
+          </Field>
+          <div className="isd-grid2">
+            <Field label="Start">
+              <select className="isd-input" value={new Set(edges.map(startMarkerOf)).size === 1 ? startMarkerOf(edges[0]) : ''} onChange={(e) => onEdges({ startMarker: e.target.value as MarkerKind, arrowStart: undefined })}>
+                <option value="" disabled>
+                  Mixed
+                </option>
+                {MARKERS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="End">
+              <select className="isd-input" value={new Set(edges.map(endMarkerOf)).size === 1 ? endMarkerOf(edges[0]) : ''} onChange={(e) => onEdges({ endMarker: e.target.value as MarkerKind, arrowEnd: undefined })}>
+                <option value="" disabled>
+                  Mixed
+                </option>
+                {MARKERS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field label="Animation">
+            <select className="isd-input" value={same(edges, 'animation', 'none') ?? ''} onChange={(e) => onEdges({ animation: e.target.value as EdgeAnimation })}>
+              <option value="" disabled>
+                Mixed
+              </option>
+              {ANIMATIONS.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      )}
+      <div className="isd-section-title">Actions</div>
+      {nodes.length > 0 && (
+        <>
+          <button type="button" className="isd-btn" onClick={onGroup} title="Wrap the selection in a new area (⌘G)">
+            <Icon name="group" /> Group into area
+          </button>
+          <button type="button" className="isd-btn" onClick={onSlide} title="Add a slide around the selection, to present it">
+            <Icon name="present" /> Add a slide around these
+          </button>
+        </>
+      )}
+      <div className="isd-row">
+        {nodes.length > 0 && (
+          <button type="button" className="isd-btn" onClick={onDuplicate}>
+            <Icon name="copy" /> Duplicate
+          </button>
+        )}
+        <button type="button" className="isd-btn is-danger" onClick={onDelete}>
+          <Icon name="trash" /> Delete
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
     <div className="isd-segmented" role="radiogroup">
@@ -2290,7 +2730,7 @@ function EdgeInspector({
     <div className="isd-panel">
       <h3>Connection</h3>
       <Field label="Label">
-        <input className="isd-input" value={edge.label ?? ''} placeholder="e.g. HTTPS" onChange={(e) => onChange({ label: e.target.value }, 'label')} />
+        <input className="isd-input" data-label-input value={edge.label ?? ''} placeholder="e.g. HTTPS" onChange={(e) => onChange({ label: e.target.value }, 'label')} />
       </Field>
       <Field label="Color">
         <Swatches value={edge.color} onChange={(color) => onChange({ color })} />
@@ -2313,7 +2753,7 @@ function EdgeInspector({
       )}
       <p className="isd-hint">
         {edge.routing === 'orthogonal'
-          ? 'Drag the square handles to move segments. Drag an end dot onto any side of a node to re-attach it.'
+          ? 'Drag the square handles to move segments. Drag an end dot onto any side of a component to re-attach it.'
           : 'Drag the small dots to add bends; double-click a bend to remove it. Drag an end dot to re-attach.'}
       </p>
       <div className="isd-row">

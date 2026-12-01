@@ -1,6 +1,8 @@
+import { pillWidth, textWidth } from './text';
+import { snapToGuides, type Guide } from './align';
 import { BAR, lifelineBars, lifelineRoute, lineAnchor, linePoint, lineTop, onLifeline, sideToward, withBars } from './lifelines';
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type Ref } from 'react';
-import { Projector, type Pt, center, footprint, isFlat, pointsAttr, rectPoly, snap } from './geometry';
+import { Projector, TILE, type Pt, center, footprint, isFlat, pointsAttr, rectPoly, snap } from './geometry';
 import { containerOf, descendantsOf, isContainer } from './containers';
 import { hasDoc } from './docs';
 import { fitIsoIcon, isIsoIcon } from './isoIcons';
@@ -102,6 +104,9 @@ function closestAttr(t: EventTarget | null, attr: string): string | null {
 }
 
 const ACCENT = 'var(--isd-accent, #2563eb)';
+/** Smart guides: how close (screen px) an edge must come to snap, and the line's color. */
+const GUIDE_PX = 7;
+const GUIDE_COLOR = '#f43f5e';
 
 export function IsoCanvas(props: IsoCanvasProps) {
   const {
@@ -129,6 +134,7 @@ export function IsoCanvas(props: IsoCanvasProps) {
     if (selBar && !(selection.nodes.length === 1 && selection.nodes[0] === selBar.node)) setSelBar(null);
   }, [selection.nodes.join(' ')]); // eslint-disable-line react-hooks/exhaustive-deps
   const [hover, setHover] = useState<string | null>(null);
+  const [guides, setGuides] = useState<Guide[]>([]);
   /** Item under the pointer as `node:id` / `edge:id`, for hover-only doc markers. */
   const [hoverItem, setHoverItem] = useState<string | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
@@ -413,8 +419,29 @@ export function IsoCanvas(props: IsoCanvasProps) {
         }
         // One offset for everything, so nested layouts keep their exact spacing.
         const p = drag.origins.get(drag.primary)!;
-        const ox = free ? dx : snap(p.x + dx, snapStep) - p.x;
-        const oy = free ? dy : snap(p.y + dy, snapStep) - p.y;
+        let ox = free ? dx : snap(p.x + dx, snapStep) - p.x;
+        let oy = free ? dy : snap(p.y + dy, snapStep) - p.y;
+        // Smart guides: line up with the edges and centers of nearby items before the grid has its say.
+        let shown: Guide[] = [];
+        if (!free) {
+          const moved = diagram.nodes.filter((n) => drag.origins.has(n.id) && !isSlide(n));
+          if (moved.length) {
+            const xs = moved.map((n) => drag.origins.get(n.id)!);
+            const box = {
+              id: '',
+              x: Math.min(...xs.map((o) => o.x)) + dx,
+              y: Math.min(...xs.map((o) => o.y)) + dy,
+              w: Math.max(...moved.map((n, i) => xs[i].x + n.w)) - Math.min(...xs.map((o) => o.x)),
+              d: Math.max(...moved.map((n, i) => xs[i].y + n.d)) - Math.min(...xs.map((o) => o.y)),
+            };
+            const others = diagram.nodes.filter((n) => !drag.origins.has(n.id) && !isSlide(n) && n.kind !== 'text');
+            const g = snapToGuides(box, others, GUIDE_PX / (TILE * camera.zoom));
+            if (g.guides.some((q) => q.axis === 'x')) ox = dx + g.dx;
+            if (g.guides.some((q) => q.axis === 'y')) oy = dy + g.dy;
+            shown = g.guides;
+          }
+        }
+        setGuides(shown);
         const nodes = diagram.nodes.map((n) => {
           const o = drag.origins.get(n.id);
           return o ? { ...n, x: o.x + ox, y: o.y + oy } : n;
@@ -569,6 +596,7 @@ export function IsoCanvas(props: IsoCanvasProps) {
   };
 
   const onPointerUp = (e: RPointerEvent<SVGSVGElement>) => {
+    setGuides([]);
     if (drag?.type === 'pan' && !drag.moved) onSelectionChange({ nodes: [], edges: [] });
     if (drag?.type === 'connect' && drag.line && Math.hypot(drag.cursor.x - drag.trail[0].x, drag.cursor.y - drag.trail[0].y) < 0.35) {
       // A click on a lifeline, not a drag: select its participant (and the bar clicked, if any).
@@ -1025,7 +1053,7 @@ export function IsoCanvas(props: IsoCanvasProps) {
               if (!ends) return null;
               const m = labelPoint(ed, edgeGeometry(ed, ends[0], ends[1], proj).screen);
               // Sit beside the edge label pill when there is one.
-              const dx = ed.label ? (ed.label.length * 6.6 + 12) / 2 + 12 : 0;
+              const dx = ed.label ? pillWidth(ed.label) / 2 + 12 : 0;
               return badge(`edge:${ed.id}`, { x: m.x + dx, y: m.y - (ed.label ? 0 : badgeSize * 0.9) }, ed.label || 'connection');
             }),
         ];
@@ -1081,7 +1109,7 @@ export function IsoCanvas(props: IsoCanvasProps) {
     const corner = pts.filter((p) => p.y - top < 0.5).reduce((a, b) => (b.x < a.x ? b : a));
     const num = props.slideNumbers?.get(n.id);
     const title = `${num ? `${num}  ` : ''}${n.label?.trim() || 'Slide'}`;
-    const width = title.length * 6.8 + 16;
+    const width = textWidth(title, 11, 600) + 16;
     const selected = selection.nodes.includes(n.id);
     return (
       <g key={n.id} data-node-id={n.id} data-slide-id={n.id}>
@@ -1187,6 +1215,15 @@ export function IsoCanvas(props: IsoCanvasProps) {
             />
           )}
           <g pointerEvents="none">{overlay}</g>
+          {guides.length > 0 && (
+            <g pointerEvents="none" data-guides>
+              {guides.map((g, i) => {
+                const a = g.axis === 'x' ? proj.project(g.at, g.from - 0.4) : proj.project(g.from - 0.4, g.at);
+                const b = g.axis === 'x' ? proj.project(g.at, g.to + 0.4) : proj.project(g.to + 0.4, g.at);
+                return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={GUIDE_COLOR} strokeWidth={1} vectorEffect="non-scaling-stroke" />;
+              })}
+            </g>
+          )}
           {docBadges}
           {detailBadges}
           {handles}

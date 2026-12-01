@@ -13,11 +13,14 @@ description: Save a diagram as PNG, SVG, JSON or Markdown, and open diagram file
 | Format | What you get |
 | --- | --- |
 | **PNG image** | A high-resolution picture for slides, docs and chat |
+| **PNG, high resolution** | Twice as sharp again (4×), for print and big screens |
+| **PNG, transparent background** | No canvas behind it, to place on your own slides |
 | **SVG vector** | A sharp picture at any size, for docs sites and print |
+| **Copy as PNG** | The picture on your clipboard, ready to paste (<kbd>⇧⌘C</kbd>) |
 | **Diagram JSON** | The whole diagram, with every level and doc, to back up or open again |
 | **Docs (Markdown)** | Every doc in the diagram as one Markdown file, in reading order |
 
-Pictures match what's on screen: the view, the rotation and the theme. Slide outlines and the grid are left out.
+Pictures match what's on screen: the view, the rotation and the theme. Slide outlines and the grid are left out. With components selected, tick **Selection only** to export just those and the connections between them. Files are named after the diagram and the level, such as `Payments - Checkout service.png`.
 
 ## Open
 

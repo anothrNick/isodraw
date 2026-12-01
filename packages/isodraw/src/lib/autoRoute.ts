@@ -1,3 +1,4 @@
+import { LABEL_FONT, LABEL_LINE, labelLines, pillWidth, textWidth } from './text';
 import { isContainer } from './containers';
 import { TILE, type Pt } from './geometry';
 import { anchorPoint, autoAnchors, interpolateZ, resolveEdge, SIDE_DIR, SIDES, simplifyPath, STUB, type ResolvedEdge } from './routing';
@@ -397,9 +398,11 @@ export function routeLevel(d: Diagram): Diagram {
 
 /** Where an item's label sits (under its footprint, centred), in world units. */
 export function itemLabelBox(n: DiagramNode): Rect {
-  const w = Math.max(1, n.label!.length * (7 / TILE)) / 2 + 0.2;
+  // Wrapped as it's drawn: to about the item's width (a footprint unit is ~TILE px across in 2D).
+  const lines = labelLines(n.label!, n.w * TILE);
+  const w = Math.max(1, Math.max(...lines.map((l) => textWidth(l, LABEL_FONT))) / TILE) / 2 + 0.2;
   const cx = n.x + n.w / 2;
-  return { x0: cx - w, y0: n.y + n.d, x1: cx + w, y1: n.y + n.d + 0.85 };
+  return { x0: cx - w, y0: n.y + n.d, x1: cx + w, y1: n.y + n.d + 0.4 + (lines.length * LABEL_LINE) / TILE };
 }
 
 /** The point a fraction `t` of the way along a polyline, by length. */
@@ -418,7 +421,7 @@ export function pointAlong(pts: Pt[], t: number): Pt {
 
 /** A connection label's pill around a point, in world units (the pill is drawn in screen pixels). */
 export function labelBox(label: string, at: Pt): Rect {
-  const w = (label.length * 6.6 + 12) / TILE / 2;
+  const w = pillWidth(label) / TILE / 2;
   const h = 18 / TILE / 2;
   return { x0: at.x - w, y0: at.y - h, x1: at.x + w, y1: at.y + h };
 }

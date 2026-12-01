@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { exportJson } from './export';
-import { createEdge, createShape, migrateEdge, parseDiagram } from './shapes';
+import { createEdge, createShape, inFreeSpot, migrateEdge, parseDiagram } from './shapes';
 import type { Diagram, DiagramEdge } from './types';
 import { sampleDiagram } from '../demo/sample';
 
@@ -66,5 +66,19 @@ describe('parseDiagram', () => {
     expect(d.nodes).toHaveLength(sampleDiagram.nodes.length);
     expect(d.edges).toHaveLength(sampleDiagram.edges.length);
     expect(parseDiagram(JSON.parse(exportJson(d)))).toEqual(d);
+  });
+});
+
+describe('inFreeSpot', () => {
+  it('moves a new item off one it would cover', () => {
+    const a = createShape('block', 1, 1);
+    const b = inFreeSpot(createShape('block', 1, 1), [a]);
+    const overlaps = b.x < a.x + a.w && a.x < b.x + b.w && b.y < a.y + a.d && a.y < b.y + b.d;
+    expect(overlaps).toBe(false);
+  });
+  it('lets items sit in areas', () => {
+    const area = createShape('area', 0, 0, { w: 10, d: 10 });
+    const n = createShape('block', 0, 0);
+    expect(inFreeSpot(n, [area])).toBe(n);
   });
 });

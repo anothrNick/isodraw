@@ -42,7 +42,7 @@ test('opens with the sample diagram', async ({ page }) => {
   // Animated connections draw an extra overlay with the same id.
   const edgeIds = await canvas(page).locator('[data-edge-id]').evaluateAll((els) => new Set(els.map((e) => e.getAttribute('data-edge-id'))).size);
   expect(edgeIds).toBe(9);
-  await expect(status(page)).toContainText('15 nodes · 9 connections');
+  await expect(status(page)).toContainText('15 components · 9 connections');
 });
 
 test('loads every example', async ({ page }) => {
@@ -52,10 +52,14 @@ test('loads every example', async ({ page }) => {
   for (const option of options) {
     const value = (await option.getAttribute('value'))!;
     await select.selectOption(value);
-    // Distinct nodes: a node's lifeline is drawn as a second element with the same id.
-    const nodes = new Set(await canvas(page).locator('[data-node-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-node-id')))).size;
+    // Distinct nodes: a node's lifeline is drawn as a second element with the same id. Slides aren't counted as components.
+    const nodes = new Set(
+      await canvas(page)
+        .locator('[data-node-id]')
+        .evaluateAll((els) => els.filter((e) => !e.closest('[data-slide-id]')).map((e) => e.getAttribute('data-node-id'))),
+    ).size;
     expect(nodes, value).toBeGreaterThan(5);
-    await expect(status(page)).toContainText(`${nodes} nodes`);
+    await expect(status(page)).toContainText(`${nodes} components`);
   }
 });
 
@@ -64,11 +68,11 @@ test('the 2D / 2.5D setting is saved with the diagram and survives undo', async 
 
   // Add a block, switch to flat, then undo the block.
   await page.locator('.isd-tile', { hasText: 'Block' }).click();
-  await expect(status(page)).toContainText('16 nodes');
+  await expect(status(page)).toContainText('16 components');
   await page.getByRole('button', { name: 'Flat view (Tab)' }).click();
   await expect(status(page)).toContainText('Flat');
   await page.getByRole('button', { name: 'Undo (⌘Z)' }).click();
-  await expect(status(page)).toContainText('Flat · 15 nodes');
+  await expect(status(page)).toContainText('Flat · 15 components');
   await expect.poll(async () => (await storedDiagram(page)).view).toBe('2d');
 
   // The view is part of the diagram, so View and Published use it too.
@@ -245,7 +249,7 @@ test.describe('cloud icon tabs', () => {
     await page.getByRole('tab', { name: 'Azure' }).click();
     await expect(tiles).toHaveCount(1);
     await tiles.first().click();
-    await expect(status(page)).toContainText('16 nodes');
+    await expect(status(page)).toContainText('16 components');
   });
 
   test('show an error with a retry when loading fails', async ({ page }) => {
@@ -300,7 +304,7 @@ test.describe('detail diagrams', () => {
 
   test.beforeEach(async ({ page }) => {
     await page.getByLabel('Load an example diagram').selectOption('serverless');
-    await expect(status(page)).toContainText('12 nodes');
+    await expect(status(page)).toContainText('12 components');
   });
 
   test('double-click goes into a component; Esc, crumbs and Back come out', async ({ page }) => {
@@ -311,13 +315,13 @@ test.describe('detail diagrams', () => {
     await expect(canvas(page).locator('[data-detail-badge="orders"]')).toBeVisible();
     await page.mouse.dblclick(p.x, p.y);
     await expect(levels(page)).toContainText('Diagram›orders-api');
-    await expect(status(page)).toContainText('6 nodes · 5 connections');
+    await expect(status(page)).toContainText('6 components · 5 connections');
     expect(new URL(page.url()).hash).toBe('#in/orders');
 
     // Esc with nothing selected goes up and selects the component you came from.
     await page.keyboard.press('Escape');
     await expect(levels(page)).toHaveCount(0);
-    await expect(status(page)).toContainText('12 nodes');
+    await expect(status(page)).toContainText('12 components');
     await expect(page.locator('.isd-inspector input').first()).toHaveValue('orders-api');
 
     // Enter on the selected component goes back in; the browser's Back button comes out.
@@ -326,7 +330,7 @@ test.describe('detail diagrams', () => {
     await page.goBack();
     await expect(levels(page)).toHaveCount(0);
     await page.goForward();
-    await expect(status(page)).toContainText('6 nodes');
+    await expect(status(page)).toContainText('6 components');
     await levels(page).getByRole('button', { name: 'Diagram' }).click();
     await expect(levels(page)).toHaveCount(0);
   });
@@ -356,7 +360,7 @@ test.describe('detail diagrams', () => {
     await expect(levels(page)).toContainText('Diagram›Cognito');
     await expect(page.locator('.isd-level-empty')).toBeVisible();
     await page.getByRole('button', { name: /^Cylinder/ }).click();
-    await expect(status(page)).toContainText('1 nodes');
+    await expect(status(page)).toContainText('1 component');
 
     await page.keyboard.press('Escape'); // deselect
     await page.keyboard.press('Escape'); // up
@@ -366,7 +370,7 @@ test.describe('detail diagrams', () => {
     const undo = page.getByRole('button', { name: 'Undo (⌘Z)' });
     await undo.click();
     await expect(levels(page)).toContainText('Cognito');
-    await expect(status(page)).toContainText('0 nodes');
+    await expect(status(page)).toContainText('0 components');
     await undo.click();
     await expect(levels(page)).toHaveCount(0);
     await expect(canvas(page).locator('[data-detail-badge="cognito"]')).toHaveCount(0);
@@ -413,16 +417,16 @@ test.describe('Terraform import', () => {
 
   test('opens a state file as a laid-out diagram with docs', async ({ page }) => {
     await page.getByRole('button', { name: 'New blank' }).click();
-    await expect(status(page)).toContainText('0 nodes');
+    await expect(status(page)).toContainText('0 components');
 
     await openInput(page).setInputFiles('src/demo/terraform/shop.tfstate.json');
     await expect(page.locator('.isd-toast')).toContainText('Imported 17 components and 14 connections from 49 Terraform resources');
-    await expect(status(page)).toContainText('20 nodes · 14 connections');
+    await expect(status(page)).toContainText('20 components · 14 connections');
     await expect(canvas(page).locator('[data-node-id="aws_ecs_service.api"]')).toBeVisible();
 
     // The import is one undoable step.
     await page.getByRole('button', { name: 'Undo (⌘Z)' }).click();
-    await expect(status(page)).toContainText('0 nodes');
+    await expect(status(page)).toContainText('0 components');
     await page.getByRole('button', { name: 'Redo (⇧⌘Z)' }).click();
 
     await page.getByRole('radio', { name: 'Published' }).click();
@@ -436,6 +440,6 @@ test.describe('Terraform import', () => {
     await expect(page.locator('.isd-toast')).toHaveText('broken.tfstate is not valid JSON');
     await openInput(page).setInputFiles({ name: 'empty.tfstate', mimeType: 'application/json', buffer: Buffer.from('{"version":4,"resources":[]}') });
     await expect(page.locator('.isd-toast')).toHaveText('No managed resources found in this Terraform file');
-    await expect(status(page)).toContainText('15 nodes');
+    await expect(status(page)).toContainText('15 components');
   });
 });

@@ -6,7 +6,7 @@ description: Components, icons, areas, connections, notes and frames, and how to
 
 ## Components
 
-A component is anything in your system: a service, a database, a queue, a user. Add one from the palette by clicking it (it lands in the middle of the view) or dragging it onto the canvas.
+A component is anything in your system: a service, a database, a queue, a user. Add one from the palette by clicking it (it lands near the middle of the view, in a free spot) or dragging it onto the canvas. Long labels wrap under the component.
 
 - **Shapes** (block, cylinder, hexagon, pyramid, cone, sphere) are 3D solids. Choose a color, and set width, depth and height in **Properties**.
 - **Icons** come from the Isometric, AWS, GCP, Azure, Lucide and Images tabs. An icon can be shown as a **Tile** (an icon on a block), **Standing** (a billboard facing you) or **Flat** (lying on the ground).
@@ -41,7 +41,9 @@ Select a connection to set its:
 
 ## Arranging
 
-- **Snap:** items snap to the grid as you drag. Hold <kbd>⌥</kbd> to move freely.
+- **Snap:** items snap to the grid as you drag, and to the edges and centers of nearby items, with a guide line to show it. Hold <kbd>⌥</kbd> to move freely.
+- **Align and space:** select several components to line them up (left, center, right, top, middle, bottom) or space them evenly from **Properties**, or with <kbd>⌥A</kbd>, <kbd>⌥H</kbd>, <kbd>⌥D</kbd>, <kbd>⌥W</kbd>, <kbd>⌥V</kbd>, <kbd>⌥S</kbd>. Locked items stay put and the others line up on them.
+- **Restyle many at once:** with several components or connections selected, **Properties** changes them all; fields where they differ say *Mixed*. <kbd>⌥⌘C</kbd> and <kbd>⌥⌘V</kbd> copy one item's style onto others.
 - **Nudge:** the arrow keys move the selection, and <kbd>⇧</kbd> with an arrow moves it a full grid step.
 - **Duplicate, copy and paste:** <kbd>⌘D</kbd>, <kbd>⌘C</kbd> and <kbd>⌘V</kbd>.
 - **Tidy up** in the toolbar lays out the whole level by flow, routes lines around things and places the labels. Undo with <kbd>⌘Z</kbd> if you preferred it before.

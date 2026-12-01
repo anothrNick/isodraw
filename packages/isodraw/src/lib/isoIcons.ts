@@ -157,17 +157,18 @@ interface Palette {
   amber: string;
 }
 
-function palette(c: string): Palette {
+/** On the dark canvas, dark parts lift a little and the outline turns into a lighter rim, so nothing sinks into the background. */
+function palette(c: string, dark = false): Palette {
   return {
     c,
     lite: shade(c, 1.45),
     pale: shade(c, 1.82),
     deep: shade(c, 0.62),
-    navy: shade(c, 0.26),
+    navy: shade(c, dark ? 0.4 : 0.26),
     body: '#eef2f8',
     metal: '#c9d3e1',
     white: '#ffffff',
-    ink: shade(c, 0.22),
+    ink: dark ? shade(c, 1.3) : shade(c, 0.22),
     green: '#34d399',
     amber: '#fbbf24',
   };
@@ -1185,10 +1186,10 @@ export const ISO_ICON_NAMES = Object.keys(ICONS);
 const cache = new Map<string, string>();
 
 /** The icon as an SVG document, in `color` (the component's color). */
-export function isoIconSvg(name: string, color = ISO_ICON_COLOR): string | null {
+export function isoIconSvg(name: string, color = ISO_ICON_COLOR, theme: 'light' | 'dark' = 'light'): string | null {
   const icon = ICONS[name];
   if (!icon) return null;
-  const g = new Draw(palette(/^#[0-9a-f]{6}$/i.test(color) ? color : ISO_ICON_COLOR));
+  const g = new Draw(palette(/^#[0-9a-f]{6}$/i.test(color) ? color : ISO_ICON_COLOR, theme === 'dark'));
   icon.draw(g, g.p);
   return g.svg();
 }
@@ -1278,13 +1279,13 @@ export function isIsoIcon(src: string | undefined): src is string {
   return !!src && src.startsWith(ISO_ICON_PREFIX) && src.slice(ISO_ICON_PREFIX.length) in ICONS;
 }
 
-/** A data URL for an `isodraw:<name>` icon in a color; other sources come back unchanged. */
-export function imageHref(src: string | undefined, color?: string): string {
+/** A data URL for an `isodraw:<name>` icon in a color (and drawn for a canvas theme); other sources come back unchanged. */
+export function imageHref(src: string | undefined, color?: string, theme: 'light' | 'dark' = 'light'): string {
   if (!src || !isIsoIcon(src)) return src ?? '';
-  const key = `${src}|${color ?? ''}`;
+  const key = `${src}|${color ?? ''}|${theme}`;
   let url = cache.get(key);
   if (!url) {
-    url = `data:image/svg+xml,${encodeURIComponent(isoIconSvg(src.slice(ISO_ICON_PREFIX.length), color)!)}`;
+    url = `data:image/svg+xml,${encodeURIComponent(isoIconSvg(src.slice(ISO_ICON_PREFIX.length), color, theme)!)}`;
     cache.set(key, url);
   }
   return url;

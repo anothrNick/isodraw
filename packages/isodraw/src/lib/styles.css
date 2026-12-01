@@ -73,7 +73,32 @@
 }
 .isd-root *, .isd-root *::before, .isd-root *::after { box-sizing: border-box; }
 
-.isd-toolbar-wrap { position: relative; border-bottom: 1px solid var(--isd-border); background: var(--isd-bg); }
+.isd-toolbar-wrap { position: relative; border-bottom: 1px solid var(--isd-border); background: var(--isd-bg); container-type: inline-size; container-name: isd-toolbar; }
+/* As the toolbar narrows: first drop button words (the icons stay, with their tooltips), then fold the
+   display toggles, Open and Help into "More", so Export and the sidebar button never scroll out of sight. */
+.isd-tb-more { display: none; }
+.isd-tb-extra { display: contents; }
+@container isd-toolbar (max-width: 1260px) {
+  .isd-toolbar .isd-btn:not(.isd-keep-label) .isd-btn-label { display: none; }
+}
+@container isd-toolbar (max-width: 1100px) {
+  .isd-toolbar .isd-tb-extra { display: none; }
+  .isd-toolbar .isd-tb-more { display: contents; }
+}
+@container isd-toolbar (max-width: 940px) {
+  .isd-toolbar .isd-hide-compact { display: none; }
+}
+.isd-menu kbd { margin-left: 6px; }
+.isd-align-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.isd-panel .isd-align-row .isd-btn { border-color: transparent; background: transparent; }
+.isd-panel .isd-align-row .isd-btn:hover:not(:disabled) { background: var(--isd-panel); }
+.isd-align-gap { width: 8px; }
+.isd-elsewhere { margin-top: 10px; padding-top: 4px; border-top: 1px solid var(--isd-border); }
+.isd-elsewhere-title { display: flex; align-items: center; justify-content: space-between; }
+.isd-link { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--isd-accent); cursor: pointer; }
+.isd-link:hover { text-decoration: underline; }
+.isd-menu hr { border: 0; border-top: 1px solid var(--isd-border); margin: 4px 2px; }
+.isd-menu-check { display: flex; align-items: center; gap: 8px; padding: 7px 10px; color: var(--isd-text); cursor: pointer; }
 .isd-toolbar {
   display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
   padding: 6px 10px; overflow-x: auto; scrollbar-width: none;
@@ -230,6 +255,10 @@
 .isd-toast {
   position: absolute; left: 50%; top: 14px; transform: translateX(-50%); padding: 7px 14px; border-radius: 8px;
   background: var(--isd-inverse-bg); color: var(--isd-inverse-text); font-weight: 500; box-shadow: 0 6px 18px rgb(var(--isd-shadow) / 0.25);
+  display: flex; align-items: center; gap: 12px; z-index: 30; pointer-events: auto;
+}
+.isd-toast-action {
+  border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
 }
 
 .isd-panel { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
@@ -660,3 +689,6 @@ button.isd-pub-toc-twist:hover { color: var(--isd-text); }
 }
 /* The editor presenting in its own overlay, above everything. */
 .isd-present-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; }
+
+/* Dark line-art icons (AWS resource icons, logos) get a faint light outline on dark tiles, as on the canvas. */
+.isd-root[data-theme="dark"] .isd-icon-tile img { filter: drop-shadow(0 0 0.6px rgb(226 232 240 / 0.9)) drop-shadow(0 0 0.6px rgb(226 232 240 / 0.6)); }

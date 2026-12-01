@@ -3,6 +3,15 @@ import type { ReactNode } from 'react';
 const paths: Record<string, ReactNode> = {
   cube: <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 2.3L18.7 8 12 11.7 5.3 8 12 4.3ZM5 9.7l6 3.3v6.6l-6-3.3V9.7Zm8 9.9V13l6-3.3v6.6l-6 3.3Z" />,
   square: <path d="M4 4h16v16H4V4Zm2 2v12h12V6H6Z" />,
+  alignL: <path d="M4 3h2v18H4V3Zm4 3h12v4H8V6Zm0 8h8v4H8v-4Z" />,
+  alignC: <path d="M11 3h2v3h6v4h-6v4h4v4h-4v3h-2v-3H7v-4h4v-4H5V6h6V3Z" />,
+  alignR: <path d="M18 3h2v18h-2V3ZM4 6h12v4H4V6Zm4 8h8v4H8v-4Z" />,
+  alignT: <path d="M3 4h18v2H3V4Zm3 4h4v12H6V8Zm8 0h4v8h-4V8Z" />,
+  alignM: <path d="M6 5h4v6h4V7h4v4h3v2h-3v4h-4v-4h-4v6H6v-6H3v-2h3V5Z" />,
+  alignB: <path d="M3 18h18v2H3v-2Zm3-14h4v12H6V4Zm8 4h4v8h-4V8Z" />,
+  distH: <path d="M3 4h2v16H3V4Zm16 0h2v16h-2V4ZM9 7h6v10H9V7Z" />,
+  distV: <path d="M4 3h16v2H4V3Zm0 16h16v2H4v-2Zm3-10h10v6H7V9Z" />,
+  more: <path d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm7 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z" />,
   rotl: <path d="M7.1 7.1A7 7 0 1 1 5 12H3a9 9 0 1 0 2.6-6.4L3 3v6h6L7.1 7.1Z" />,
   rotr: <path d="M16.9 7.1A7 7 0 1 0 19 12h2a9 9 0 1 1-2.6-6.4L21 3v6h-6l1.9-1.9Z" />,
   pointer: <path d="m5 3 14 7-6 2-2 6L5 3Z" />,
@@ -50,9 +59,11 @@ export function ToolButton({
   disabled,
   onClick,
   children,
+  className,
 }: {
   icon?: keyof typeof paths;
   label: string;
+  className?: string;
   active?: boolean;
   disabled?: boolean;
   onClick?: () => void;
@@ -61,7 +72,7 @@ export function ToolButton({
   return (
     <button
       type="button"
-      className={`isd-btn${active ? ' is-active' : ''}`}
+      className={`isd-btn${active ? ' is-active' : ''}${className ? ` ${className}` : ''}`}
       title={label}
       aria-label={label}
       aria-pressed={active}
@@ -100,7 +111,9 @@ export function NumberInput({
     <input
       type="number"
       className="isd-input"
-      value={Number.isFinite(value) ? +value.toFixed(3) : 0}
+      // Not a number: several items with different values ("Mixed").
+      value={Number.isFinite(value) ? +value.toFixed(3) : ''}
+      placeholder={Number.isFinite(value) ? undefined : 'Mixed'}
       step={step}
       min={min}
       max={max}

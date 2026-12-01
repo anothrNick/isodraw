@@ -181,6 +181,7 @@ function Editor({ org, initial, canEdit }: { org: Org; initial: StoredDiagram; c
       <IsoDiagramEditor
         value={diagram}
         onChange={change}
+        title={title}
         readOnly={readOnly}
         level={level}
         onLevelChange={changeLevel}

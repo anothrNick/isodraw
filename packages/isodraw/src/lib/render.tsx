@@ -20,6 +20,7 @@ import { depthMap, isContainer } from './containers';
 import { ISO_ICON_BOX, imageHref, isIsoIcon, isoIconPlacement, isoIconScale } from './isoIcons';
 import { CANVAS_BG, INK, themedDiagram, useTheme } from './theme';
 import { pointAlong } from './autoRoute';
+import { EDGE_LABEL_FONT, LABEL_FONT, LABEL_LINE, LABEL_LINES, labelLines, pillText, pillWidth, textWidth, truncate, wrapText } from './text';
 import { isSlide } from './slides';
 import { NOTE_FOLD, NOTE_FONT, NOTE_PAD, noteDepth, noteLines } from './notes';
 import { edgePathD, endMarkerOf, lineStyleOf, polylineLength, resolveEdge, startMarkerOf } from './routing';
@@ -92,13 +93,34 @@ function SolidFaces({ node, proj }: { node: DiagramNode; proj: Projector }) {
   );
 }
 
+/** The light outline that keeps dark line-art pictures (AWS resource icons, logos) readable on the dark canvas. */
+export const DARK_HALO_ID = 'isd-dark-halo';
+export function DarkHaloFilter() {
+  return (
+    <defs>
+      <filter id={DARK_HALO_ID} x="-15%" y="-15%" width="130%" height="130%" colorInterpolationFilters="sRGB">
+        <feMorphology in="SourceAlpha" operator="dilate" radius="1.1" result="grown" />
+        <feFlood floodColor="#e2e8f0" floodOpacity="0.85" />
+        <feComposite in2="grown" operator="in" result="halo" />
+        <feMerge>
+          <feMergeNode in="halo" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+  );
+}
+
 function ImageNode({ node, proj }: { node: DiagramNode; proj: Projector }) {
+  const theme = useTheme();
   if (isIsoIcon(node.src)) return <IsoIconNode node={node} proj={proj} />;
   const style = node.imageStyle ?? 'tile';
   const pad = style === 'tile' ? Math.min(node.w, node.d) * 0.12 : 0;
+  // Pictures straight on the dark canvas get a light outline; tiles have their own light top.
+  const halo = theme === 'dark' && style !== 'tile' ? `url(#${DARK_HALO_ID})` : undefined;
   // Standing: the picture alone, upright on the ground at the node's elevation.
   const stand = standingRect(node, proj);
-  if (stand) return <image href={node.src} x={stand.x} y={stand.y} width={stand.w} height={stand.h} preserveAspectRatio="xMidYMid meet" />;
+  if (stand) return <image href={node.src} x={stand.x} y={stand.y} width={stand.w} height={stand.h} preserveAspectRatio="xMidYMid meet" filter={halo} />;
   const top = style === 'tile' ? node.z + node.h : node.z;
   const f = uprightFrame(node, proj, 'turn');
   return (
@@ -113,6 +135,7 @@ function ImageNode({ node, proj }: { node: DiagramNode; proj: Projector }) {
           width={(f.w - 2 * pad) * TILE}
           height={(f.d - 2 * pad) * TILE}
           preserveAspectRatio="xMidYMid meet"
+          filter={halo}
         />
       </Ground>
     </>
@@ -121,7 +144,8 @@ function ImageNode({ node, proj }: { node: DiagramNode; proj: Projector }) {
 
 /** One of IsoDraw's isometric icons, drawn standing on the component's tiles. */
 function IsoIconNode({ node, proj }: { node: DiagramNode; proj: Projector }) {
-  const href = imageHref(node.src, node.color);
+  const theme = useTheme();
+  const href = imageHref(node.src, node.color, theme);
   const r = isoIconRect(node, proj);
   if (!r) return null;
   const b = ISO_ICON_BOX;
@@ -183,7 +207,7 @@ function NoteNode({ node, proj }: { node: DiagramNode; proj: Projector }) {
   const fold = Math.min(NOTE_FOLD, w / 4);
   const pad = NOTE_PAD;
   const lines = noteLines({ ...node, w: f.w });
-  const ink = node.labelColor ?? (theme === 'dark' ? '#1f2937' : '#1f2937');
+  const ink = node.labelColor ?? contrastText(node.color);
   return (
     <Ground proj={proj} z={node.z}>
       <g transform={f.transform}>
@@ -214,7 +238,8 @@ function FrameNode({ node, proj }: { node: DiagramNode; proj: Projector }) {
   const pts = footprint(node).map((q) => proj.project(q.x, q.y, node.z));
   const f = uprightFrame(node, proj, 'flip');
   const [x0, y0] = [(f.cx - f.w / 2) * TILE, (f.cy - f.d / 2) * TILE];
-  const tabW = node.label ? Math.min(f.w * TILE - 4, node.label.length * 7 + 16) : 0;
+  const title = node.label ? truncate(node.label, f.w * TILE - 22, 11, 700) : '';
+  const tabW = node.label ? Math.min(f.w * TILE - 4, textWidth(title, 11, 700) + 18) : 0;
   return (
     <>
       <polygon
@@ -231,7 +256,7 @@ function FrameNode({ node, proj }: { node: DiagramNode; proj: Projector }) {
           <g transform={f.transform}>
             <path d={`M${x0},${y0} H${x0 + tabW} V${y0 + 14} L${x0 + tabW - 6},${y0 + 20} H${x0} Z`} fill={node.color} fillOpacity={theme === 'dark' ? 0.9 : 1} />
             <text x={x0 + 8} y={y0 + 10} fontSize={11} fontWeight={700} dominantBaseline="central" fill={node.labelColor ?? contrastText(node.color)} style={{ userSelect: 'none' }} pointerEvents="none">
-              {node.label}
+              {title}
             </text>
           </g>
         </Ground>
@@ -348,16 +373,62 @@ export function labelAnchor(node: DiagramNode, proj: Projector): Pt {
   return { x: proj.project(c.x, c.y, node.z).x, y: maxY + 15 };
 }
 
+/** How wide an item is drawn on screen, which sets how wide its label may wrap. */
+function itemWidthPx(node: DiagramNode, proj: Projector): number {
+  const iso = node.kind === 'image' && isIsoIcon(node.src) ? isoIconRect(node, proj) : null;
+  if (iso) return iso.w;
+  const xs = footprint(node).map((q) => proj.project(q.x, q.y, node.z).x);
+  return Math.max(...xs) - Math.min(...xs);
+}
+
+export interface NodeLabelLayout {
+  lines: string[];
+  /** Where the first line's baseline is centered (or, on a face, the middle of the block of lines). */
+  x: number;
+  y: number;
+  /** Drawn on the shape's face (2D solids) rather than below it. */
+  inside: boolean;
+  /** The widest line, in px. */
+  width: number;
+}
+
+/**
+ * Where and in how many lines an item's label is drawn: wrapped to about the
+ * item's width, three lines at most, ending in an ellipsis if it's longer.
+ * In 2D, solids carry the label on their face when it fits there.
+ */
+export function nodeLabelLayout(node: DiagramNode, proj: Projector): NodeLabelLayout | null {
+  if (!node.label || node.kind === 'text' || node.kind === 'note' || node.kind === 'frame' || node.kind === 'area' || node.kind === 'slide') return null;
+  if (proj.mode === '2d' && INSIDE_LABEL_2D.has(node.kind)) {
+    const pts = footprint(node).map((q) => proj.project(q.x, q.y));
+    const fw = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
+    const fh = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
+    // A round face has less room than its box.
+    const room = node.kind === 'block' ? 0.86 : 0.7;
+    const fitLines = Math.max(1, Math.floor((fh * room) / LABEL_LINE));
+    const lines = wrapText(node.label, fw * room, LABEL_FONT, Math.min(LABEL_LINES, fitLines));
+    if (!lines.some((l) => l.endsWith('…') && !node.label!.endsWith('…'))) {
+      const c = proj.project(center(node).x, center(node).y);
+      return { lines, x: c.x, y: c.y, inside: true, width: Math.max(...lines.map((l) => textWidth(l, LABEL_FONT))) };
+    }
+  }
+  const a = labelAnchor(node, proj);
+  const lines = labelLines(node.label, itemWidthPx(node, proj));
+  return { lines, x: a.x, y: a.y, inside: false, width: Math.max(...lines.map((l) => textWidth(l, LABEL_FONT))) };
+}
+
 function Label({ node, proj }: { node: DiagramNode; proj: Projector }) {
   const theme = useTheme();
   // Text and notes carry their own text; a frame's title is its tab.
   if (!node.label || node.kind === 'text' || node.kind === 'note' || node.kind === 'frame') return null;
   if (node.kind === 'area') {
-    // Area labels sit inside the (upright) top-left corner, painted on the ground.
+    // Area labels sit inside the (upright) top-left corner, painted on the ground, cut to the area's width.
     const f = uprightFrame(node, proj, 'flip');
+    const shown = truncate(node.label, Math.max(TILE, (f.w - 0.6) * TILE), 13, 700);
     return (
       <Ground proj={proj} z={node.z}>
         <text
+          data-label-of={node.id}
           transform={f.transform}
           x={(f.cx - f.w / 2 + 0.3) * TILE}
           y={(f.cy - f.d / 2 + 0.3) * TILE}
@@ -367,26 +438,45 @@ function Label({ node, proj }: { node: DiagramNode; proj: Projector }) {
           fill={node.labelColor ?? shade(node.color, theme === 'dark' ? 1.5 : 0.6)}
           style={{ userSelect: 'none' }} pointerEvents="none"
         >
-          {node.label}
+          {shown !== node.label && <title>{node.label}</title>}
+          {shown}
         </text>
       </Ground>
     );
   }
-  const a = labelAnchor(node, proj);
-  if (proj.mode === '2d' && INSIDE_LABEL_2D.has(node.kind)) {
-    // In the flat view, solids carry their label on their face.
-    const c = proj.project(center(node).x, center(node).y);
+  const l = nodeLabelLayout(node, proj);
+  if (!l) return null;
+  const cut = l.lines.join(' ') !== node.label.replace(/\s+/g, ' ');
+  const tspans = l.lines.map((line, i) => (
+    <tspan key={i} x={l.x} dy={i === 0 ? 0 : LABEL_LINE}>
+      {line}
+    </tspan>
+  ));
+  if (l.inside) {
     return (
-      <text x={c.x} y={c.y} fontSize={12} fontWeight={600} textAnchor="middle" dominantBaseline="central" fill={node.labelColor ?? contrastText(node.color)} style={{ userSelect: 'none' }} pointerEvents="none">
-        {node.label}
+      <text
+        data-label-of={node.id}
+        x={l.x}
+        y={l.y - ((l.lines.length - 1) * LABEL_LINE) / 2}
+        fontSize={LABEL_FONT}
+        fontWeight={600}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill={node.labelColor ?? contrastText(node.color)}
+        style={{ userSelect: 'none' }}
+        pointerEvents="none"
+      >
+        {cut && <title>{node.label}</title>}
+        {tspans}
       </text>
     );
   }
   return (
     <text
-      x={a.x}
-      y={a.y}
-      fontSize={12}
+        data-label-of={node.id}
+      x={l.x}
+      y={l.y}
+      fontSize={LABEL_FONT}
       fontWeight={600}
       textAnchor="middle"
       fill={node.labelColor ?? INK[theme].text}
@@ -396,7 +486,8 @@ function Label({ node, proj }: { node: DiagramNode; proj: Projector }) {
       paintOrder="stroke"
       style={{ userSelect: 'none' }} pointerEvents="none"
     >
-      {node.label}
+      {cut && <title>{node.label}</title>}
+      {tspans}
     </text>
   );
 }
@@ -519,9 +610,13 @@ export function edgeGeometry(edge: DiagramEdge, a: DiagramNode, b: DiagramNode, 
   return { r, screen, d, length: polylineLength(screen) };
 }
 
-function Marker({ id, kind, color }: { id: string; kind: MarkerKind; color: string }) {
+function Marker({ id, kind, color, width = 2 }: { id: string; kind: MarkerKind; color: string; width?: number }) {
   if (kind === 'none') return null;
-  const common = { id, viewBox: '0 0 10 10', markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse' };
+  // Heads grow with the line, but less than in step past normal widths, so a thick line doesn't get a huge arrow.
+  const size = width <= 2.5 ? undefined : 12.5 + (width - 2.5) * 1.6;
+  const common = size
+    ? { id, viewBox: '0 0 10 10', markerWidth: size, markerHeight: size, markerUnits: 'userSpaceOnUse' as const, orient: 'auto-start-reverse' }
+    : { id, viewBox: '0 0 10 10', markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse' };
   switch (kind) {
     case 'open':
       return (
@@ -686,8 +781,8 @@ export function EdgeShape({
   return (
     <g data-edge-id={edge.id}>
       <defs>
-        <Marker id={startId} kind={start} color={edge.color} />
-        <Marker id={endId} kind={end} color={edge.color} />
+        <Marker id={startId} kind={start} color={edge.color} width={edge.width} />
+        <Marker id={endId} kind={end} color={edge.color} width={edge.width} />
       </defs>
       <path d={d} stroke="transparent" strokeWidth={14} fill="none" />
       {selected && (
@@ -718,12 +813,14 @@ export function EdgeLabel({ edge, a, b, proj }: { edge: DiagramEdge; a: DiagramN
   const theme = useTheme();
   if (!edge.label) return null;
   const mid = labelPoint(edge, edgeGeometry(edge, a, b, proj).screen);
-  const labelW = edge.label.length * 6.6 + 12;
+  const labelW = pillWidth(edge.label);
+  const shown = pillText(edge.label);
   return (
     <g data-edge-id={edge.id}>
       <rect x={mid.x - labelW / 2} y={mid.y - 9} width={labelW} height={18} rx={9} fill={INK[theme].chip} stroke={edge.color} strokeWidth={1} />
-      <text x={mid.x} y={mid.y} fontSize={11} fontWeight={600} textAnchor="middle" dominantBaseline="central" fill={INK[theme].text}>
-        {edge.label}
+      <text x={mid.x} y={mid.y} fontSize={EDGE_LABEL_FONT} fontWeight={600} textAnchor="middle" dominantBaseline="central" fill={INK[theme].text}>
+        {shown !== edge.label && <title>{edge.label}</title>}
+        {shown}
       </text>
     </g>
   );
@@ -759,9 +856,11 @@ export function SceneContent({
   const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
   const sorted = depthSort(solids, proj);
   const animated = animate && diagram.edges.some((e) => e.animation && e.animation !== 'none');
+  const pictures = theme === 'dark' && diagram.nodes.some((n) => n.kind === 'image' && !isIsoIcon(n.src) && (n.imageStyle ?? 'tile') !== 'tile');
   return (
     <>
       {animated && <style>{EDGE_KEYFRAMES}</style>}
+      {pictures && <DarkHaloFilter />}
       {ground.map((n) => (
         <Fragment key={n.id}>
           <NodeShape node={n} proj={proj} idPrefix={idPrefix} />
@@ -877,7 +976,11 @@ export function sceneBounds(d: Diagram, proj: Projector, pad = 28): { x: number;
     if (isSlide(n)) continue;
     const top = n.z + (isFlat(n) ? 0 : n.kind === 'sphere' ? Math.min(n.w, n.d) : n.h);
     for (const q of footprint(n)) pts.push(proj.project(q.x, q.y, n.z), proj.project(q.x, q.y, top));
-    if (n.label && n.kind !== 'text' && n.kind !== 'area') pts.push(labelAnchor(n, proj));
+    const l = nodeLabelLayout(n, proj);
+    if (l && !l.inside) {
+      const bottom = l.y + (l.lines.length - 1) * LABEL_LINE + 4;
+      pts.push({ x: l.x - l.width / 2, y: l.y - LABEL_FONT }, { x: l.x + l.width / 2, y: bottom });
+    }
     if (n.lifeline) {
       const t = lineTop(n);
       pts.push(proj.project(t.x, t.y + n.lifeline, n.z));

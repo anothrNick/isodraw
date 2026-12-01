@@ -7,6 +7,28 @@ Reviewed on 2026-12-01 by reading `packages/isodraw/src/lib` and `web/src`, and 
 
 The polish bar is what people already use at work: Lucidchart, draw.io and Miro for boxes and lines, Figma for selection and alignment, Excalidraw for speed, and cloud architecture tools for provider groups and icons. IsoDraw doesn't need to copy any of them. It needs to stop showing the rough edges a buyer notices in the first ten minutes.
 
+## Progress (2026-12-01)
+
+Done, in the editor package and tested (unit and end-to-end):
+
+- **Q1** Component labels wrap to about the item's width (three lines at most, then an ellipsis, full name on hover); 2D faces keep the label only when it fits. Area labels and frame titles are cut to fit.
+- **Q2** Dark-mode fixes: dark line-art pictures (AWS resource icons, logos) get a light outline on the canvas and in the palette, isometric icons get a lighter rim and lifted dark parts, and the Text tile is readable. Correction to the original finding: "Users" in the sample is an AWS resource icon, not an isometric one.
+- **Q3** AWS icon names: product names stay whole (FSx, NetApp, PostgreSQL, Route 53, IoT SiteWise…), glued "for/and/with/of/on" are split, repeated service prefixes collapse ("AWS Lambda Function"), "(alternate)" variants are marked.
+- **Q4** The toolbar drops button words and then folds the display toggles, Open and Help into a "⋯" menu as it narrows, so Export and the sidebar button stay visible. Toolbar menus close on an outside click or Escape.
+- **Q5** The view keeps fitting the diagram as it loads and the stage settles, until the user pans or zooms; a newly loaded diagram is framed.
+- **Q6** Export names files from the diagram title and level, adds 4× PNG, transparent PNG, Copy as PNG (⇧⌘C) and "Selection only".
+- **Q7** "Clear diagram" and removing an image are undoable from a toast instead of a browser `confirm()`. (Native tooltips remain.)
+- **Q8** Shortcuts: ⌘+ ⌘− ⌘0, ⇧1 fit, ⇧2 zoom to selection, ⌘A selects connections too, Enter edits the label, ⌥⌘C/⌥⌘V copy and paste style, ⌘]/⌘[ front and back, ⇧⌘L lock. (Tab still switches views.)
+- **Q9** Text is measured from Inter's real glyph widths (`text.ts`), the same in the editor, previews and the CLI; connection pills hug their text and very long labels are cut.
+- **Q11** The multi-selection inspector shows shared fields with "Mixed", edits several connections at once, and says "components" and "connections" (also in the status line, now pluralized).
+- **Q12** Icon search ranks results and knows synonyms (postgres, k8s, kafka, redis, cdn, idp…), and shows the best matches from the other libraries below.
+- **Q13** Note text contrasts with its color; arrowheads stop growing in step with very thick lines; clicked palette items land in the nearest free spot instead of on top of something.
+- **L1** Align (left, center, right, top, middle, bottom) and space evenly, in the inspector and with ⌥ shortcuts; smart guides snap a dragged item to other items' edges and centers.
+
+Also found while doing this: the web app names Inter as its font but never loads it, so the UI and exported pictures use the system font.
+
+![The three-tier sample in dark mode after the fixes](editor-polish-review/dark-iso-after.png)
+
 ## How to read this
 
 Each item says what's wrong, where it is in the code, and what good looks like. Items are ranked by how much they matter to someone deciding whether their company should adopt the tool: first what makes diagrams look wrong, then what makes editing feel slow, then what's missing.

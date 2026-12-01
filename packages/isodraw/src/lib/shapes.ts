@@ -173,3 +173,26 @@ export const KIND_NAMES: Record<ShapeKind, string> = {
   frame: 'Frame',
   slide: 'Slide',
 };
+
+/** Kinds a new item may sit on top of: grouping outlines and regions. */
+const UNDERLAY = new Set<ShapeKind>(['area', 'circleArea', 'frame', 'slide']);
+
+/**
+ * Move a new item to the nearest spot, spiralling out from where it was put,
+ * where it doesn't cover another item (areas and frames don't count), with a
+ * little room around it. Gives it back unchanged if nothing is free nearby.
+ */
+export function inFreeSpot(node: DiagramNode, others: DiagramNode[], gap = 0.5): DiagramNode {
+  const solids = others.filter((o) => !UNDERLAY.has(o.kind) && o.id !== node.id);
+  const clear = (x: number, y: number) =>
+    solids.every((o) => x + node.w + gap <= o.x || o.x + o.w + gap <= x || y + node.d + gap <= o.y || o.y + o.d + gap <= y);
+  if (UNDERLAY.has(node.kind) || clear(node.x, node.y)) return node;
+  for (let r = 1; r <= 24; r++) {
+    // The ring at distance r, nearest points first.
+    const ring: [number, number][] = [];
+    for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r) ring.push([dx, dy]);
+    ring.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    for (const [dx, dy] of ring) if (clear(node.x + dx, node.y + dy)) return { ...node, x: node.x + dx, y: node.y + dy };
+  }
+  return node;
+}
