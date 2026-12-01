@@ -22,7 +22,13 @@ export type ShapeKind =
   /** A slide: a region of the diagram to present. Shown only in the editor and the presenter. */
   | 'slide';
 
-export type LabelPosition = 'below' | 'above' | 'left' | 'right' | 'inside' | 'hidden';
+/**
+ * Where a label sits. Components: below, above, left, right, inside (on it) or
+ * hidden. Areas and frames: top-left (inside, the default), top (inside,
+ * centered), above (outside the top edge), floor (painted on the ground, as
+ * a floor marking) or hidden.
+ */
+export type LabelPosition = 'below' | 'above' | 'left' | 'right' | 'inside' | 'hidden' | 'top-left' | 'top' | 'floor';
 export type LabelSize = 's' | 'm' | 'l';
 
 /** How an image node is drawn in the 2.5D view. */
@@ -51,7 +57,8 @@ export interface DiagramNode {
   /**
    * Where the label sits: below the item, above it, to its left or right, on
    * it, or not shown. Unset: on the face of a flat-view block when it fits,
-   * otherwise below. For areas only 'hidden' applies.
+   * otherwise below. Areas and frames take top-left, top, above, floor or
+   * hidden, and stand their label upright facing you unless it's 'floor'.
    */
   labelPosition?: LabelPosition;
   /** Label size: small, medium (default) or large. */
@@ -64,7 +71,7 @@ export interface DiagramNode {
   /** For text nodes. */
   text?: string;
   fontSize?: number;
-  /** For image nodes. */
+  /** For image nodes: the picture. For areas and frames: an icon beside the label. */
   src?: string;
   imageStyle?: ImageStyle;
   /** Locked nodes can be selected but not moved. */

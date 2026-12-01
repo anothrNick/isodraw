@@ -89,6 +89,13 @@ describe('applyOps', () => {
     await expect(applyOps(d, [{ op: 'updateNode', item: 'db', labelPosition: 'middle' as never }])).rejects.toThrow(/labelPosition is one of/);
   });
 
+  it('gives areas a title position and an icon beside the title, without turning them into pictures', async () => {
+    let d = (await applyOps(base(), [{ op: 'addNode', label: 'Edge', kind: 'area', icon: 'isodraw:cloud', labelPosition: 'top' }])).diagram;
+    expect(d.nodes.find((n) => n.id === 'edge')).toMatchObject({ kind: 'area', src: 'isodraw:cloud', labelPosition: 'top' });
+    d = (await applyOps(d, [{ op: 'updateNode', item: 'Edge', icon: '', labelPosition: 'floor' }])).diagram;
+    expect(d.nodes.find((n) => n.id === 'edge')).toMatchObject({ kind: 'area', src: undefined, labelPosition: 'floor' });
+  });
+
   it('works inside detail diagrams, and their overview is the component doc', async () => {
     const { diagram } = await applyOps(base(), [
       { op: 'addNode', label: 'schema check', level: 'orders-api' },

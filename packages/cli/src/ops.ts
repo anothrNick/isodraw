@@ -54,7 +54,9 @@ export interface EndLabels {
   endLabel?: string;
 }
 
-const LABEL_POSITIONS = new Set(['below', 'above', 'left', 'right', 'inside', 'hidden']);
+const LABEL_POSITIONS = new Set(['below', 'above', 'left', 'right', 'inside', 'hidden', 'top-left', 'top', 'floor']);
+/** Areas and frames carry their icon beside their title rather than becoming a picture. */
+const titled = (kind: string) => kind === 'area' || kind === 'frame';
 const LABEL_SIZES = new Set(['s', 'm', 'l']);
 
 /** The label fields an op sets on an item, checked. */
@@ -431,7 +433,10 @@ export async function applyOps(root: Diagram, ops: Op[], defaultLevel: LevelPath
             if (!KINDS.has(kind)) throw new OpError(`Unknown kind "${kind}". Use one of: ${[...KINDS].join(', ')}.`);
             const id = op.id ? (d.nodes.some((n) => n.id === op.id) ? fail(`An item with id "${op.id}" already exists.`) : op.id) : freeId(d, slug(op.label));
             // A note's or text item's label is what it says; a frame's its title.
-            const base = op.icon ? createImageNode(iconUrl(op.icon), op.label, 0, 0) : createShape(kind, 0, 0, holdsText(kind) ? { text: op.label } : { label: op.label });
+            const base =
+              op.icon && !titled(kind)
+                ? createImageNode(iconUrl(op.icon), op.label, 0, 0)
+                : createShape(kind, 0, 0, holdsText(kind) ? { text: op.label } : { label: op.label, ...(op.icon ? { src: iconUrl(op.icon) } : {}) });
             // Placed by the platform: automatic layout may move it until a person does.
             const node: DiagramNode = { ...base, id, label: op.label, placed: 'auto', ...(op.color ? { color: op.color } : {}), ...(op.doc ? { doc: op.doc } : {}), ...labelPatch(op) };
             const area = op.in ? findNode(d, op.in) : undefined;
@@ -460,7 +465,8 @@ export async function applyOps(root: Diagram, ops: Op[], defaultLevel: LevelPath
               if (op.lifeline) patch.lifeline = Math.max(1, op.lifeline);
               else Object.assign(patch, { lifeline: undefined, activationBars: undefined });
             }
-            if (op.icon) {
+            if (op.icon !== undefined && titled(op.kind ?? n.kind)) patch.src = op.icon ? iconUrl(op.icon) : undefined;
+            else if (op.icon) {
               const src = iconUrl(op.icon);
               // Isometric icons stand on their tiles in the component's color; other images sit on a tile.
               if (isIsoIcon(src)) {

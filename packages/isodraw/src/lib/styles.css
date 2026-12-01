@@ -282,6 +282,14 @@ textarea.isd-input { resize: vertical; }
 .isd-image-preview { display: flex; justify-content: center; padding: 8px; background: var(--isd-bg); border: 1px solid var(--isd-border); border-radius: 8px; }
 /* Fixed box: some icon sets declare a tiny intrinsic size (Azure SVGs are 18px). */
 .isd-image-preview img { width: 72px; height: 72px; object-fit: contain; }
+.isd-icon-choice { display: flex; align-items: center; gap: 6px; }
+.isd-icon-choice > img { width: 28px; height: 28px; object-fit: contain; flex: none; }
+.isd-icon-choice > .isd-input { flex: 1; min-width: 0; }
+.isd-icon-hits { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 6px; }
+.isd-icon-hits > button { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; padding: 4px; background: var(--isd-bg); border: 1px solid var(--isd-border); border-radius: 6px; cursor: pointer; }
+.isd-icon-hits > button:hover { border-color: var(--isd-accent, #2563eb); }
+.isd-icon-hits img { width: 100%; height: 100%; object-fit: contain; }
+.isd-icon-hits > .isd-hint { grid-column: 1 / -1; }
 .isd-keys { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: 12px; }
 .isd-keys dt { font-weight: 600; white-space: nowrap; }
 .isd-keys dd { margin: 0; color: var(--isd-muted); }

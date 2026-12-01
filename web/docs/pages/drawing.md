@@ -20,6 +20,8 @@ Areas group components: an AWS account, a VPC, a subnet, a Kubernetes namespace,
 
 - Drop a component inside an area to put it in. Moving the area moves everything in it.
 - Areas can be nested: subnets inside a VPC inside an account.
+- An area's title stands upright in its top-left corner. In **Properties**, **Label position** moves it to the top center, above the outline, or paints it **On the floor** as before, and **Icon** puts an icon beside it (search for one, like `vpc` or `lambda`). Frames take the same options for their title tab.
+- Labels never draw over each other: when a component's label would land on another one, the newer label moves above, beside or below its component. Labels you've positioned stay where you put them.
 - In an area's properties, **Resize to wrap the contents** fits it to what's inside, and **Remove the area, keep its contents** (<kbd>⇧⌘G</kbd>) ungroups it.
 
 ## Connections

@@ -67,10 +67,12 @@ const Message = z.object({
 const labelFields = {
   sublabel: z.string().optional().describe('A second, quieter line under the label: a technology or version, like "PostgreSQL 16". "" removes it.'),
   labelPosition: z
-    .enum(['below', 'above', 'left', 'right', 'inside', 'hidden'])
+    .enum(['below', 'above', 'left', 'right', 'inside', 'hidden', 'top-left', 'top', 'floor'])
     .nullable()
     .optional()
-    .describe('Where the label sits (default: below, or on a flat block when it fits). null goes back to the default.'),
+    .describe(
+      'Where the label sits. Components: below (default, or on a flat block when it fits), above, left, right, inside, hidden. Areas and frames: top-left (default), top, above (outside the outline), floor (painted on the ground), hidden. null goes back to the default.',
+    ),
   labelSize: z.enum(['s', 'm', 'l']).nullable().optional().describe('Label size; default m.'),
 };
 /** Small labels at a connection's ends. */
@@ -86,7 +88,7 @@ const Change = z.discriminatedUnion('op', [
     label: z.string(),
     id: z.string().optional().describe('A stable id; made from the label when omitted.'),
     kind: NodeKind.optional().describe('Shape when there is no icon. Default block.'),
-    icon: z.string().optional().describe('An icon reference from find_icons, or an image URL.'),
+    icon: z.string().optional().describe('An icon reference from find_icons, or an image URL. On an area or frame it goes beside the title.'),
     color: z.string().optional().describe('#rrggbb'),
     in: z.string().optional().describe('An area to put it in.'),
     near: z.string().optional().describe('An item to put it next to.'),
@@ -100,7 +102,7 @@ const Change = z.discriminatedUnion('op', [
     label: z.string().optional().describe('For a note or text item, what it says.'),
     color: z.string().optional(),
     kind: NodeKind.optional(),
-    icon: z.string().optional(),
+    icon: z.string().optional().describe('On an area or frame, the icon beside its title ("" removes it).'),
     lifeline: z.number().nullable().optional().describe('Give it a lifeline this long (a sequence participant, ~10–30), or null to take it away along with its messages.'),
     ...labelFields,
     ...at,

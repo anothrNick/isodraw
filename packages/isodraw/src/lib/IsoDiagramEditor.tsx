@@ -1093,6 +1093,11 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
     ...(props.iconLibraries ?? []),
     { id: 'mine', name: 'Images', icons: myImages },
   ];
+  const allIcons = useMemo(
+    () => libraries.flatMap((l) => l.icons),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cloudLibs, myImages, props.iconLibraries, enabledClouds],
+  );
   const activeLib = libraries.find((l) => l.id === paletteTab);
   const activeCloud = cloudLibs[paletteTab as CloudId];
   const q = search.trim().toLowerCase();
@@ -1780,6 +1785,10 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                 onFitContents={() => fitContainer(selNode.id)}
                 onUngroup={ungroupSelection}
                 items={diagram.nodes}
+                icons={allIcons}
+                onWantIcons={() => {
+                  for (const c of enabledClouds) if (!cloudLibs[c.id]) loadCloud(c.id);
+                }}
                 onChange={(patch, key) => {
                   // A note is as deep as its text needs.
                   const fit = selNode.kind === 'note' && ('text' in patch || 'w' in patch || 'fontSize' in patch) ? { d: noteDepth({ ...selNode, ...patch }) } : {};
@@ -1997,6 +2006,8 @@ function NodeInspector({
   onFitContents,
   onUngroup,
   items,
+  icons,
+  onWantIcons,
 }: {
   node: DiagramNode;
   /** The other items on this level a note can follow. */
@@ -2015,6 +2026,10 @@ function NodeInspector({
   onSelectContents: () => void;
   onFitContents: () => void;
   onUngroup: () => void;
+  /** Every icon loaded so far, for an area's or frame's icon. */
+  icons: IconDef[];
+  /** Loads the icon sets that haven't been opened yet. */
+  onWantIcons: () => void;
 }) {
   const theme = useContext(ThemeContext);
   const flat = isFlat(node);
@@ -2068,7 +2083,10 @@ function NodeInspector({
           />
         </Field>
       )}
-      {!hasText && node.kind !== 'frame' && <LabelPlacement nodes={[node]} onChange={(patch) => onChange(patch)} />}
+      {!hasText && <LabelPlacement nodes={[node]} onChange={(patch) => onChange(patch)} />}
+      {(node.kind === 'area' || node.kind === 'frame') && node.labelPosition !== 'floor' && node.labelPosition !== 'hidden' && (
+        <IconChooser value={node.src} color={node.color} icons={icons} onOpen={onWantIcons} onChange={(src) => onChange({ src })} />
+      )}
       {solidKinds.includes(node.kind) && (
         <Field label="Shape">
           <select className="isd-input" value={node.kind} onChange={(e) => onChange({ kind: e.target.value as ShapeKind })}>
@@ -2641,7 +2659,7 @@ function MultiInspector({
             <input type="range" min={0.1} max={1} step={0.05} value={same(nodes, 'opacity', 1) ?? 1} onChange={(e) => onNodes({ opacity: parseFloat(e.target.value) })} />
           </Field>
           {nodes.some((n) => n.label && n.kind !== 'text' && n.kind !== 'note' && n.kind !== 'frame') && (
-            <LabelPlacement nodes={nodes.filter((n) => n.kind !== 'text' && n.kind !== 'note' && n.kind !== 'frame')} onChange={onNodes} />
+            <LabelPlacement nodes={nodes.filter((n) => n.kind !== 'text' && n.kind !== 'note')} onChange={onNodes} />
           )}
           <label className="isd-check">
             <input type="checkbox" checked={nodes.every((n) => n.locked)} onChange={(e) => onNodes({ locked: e.target.checked || undefined })} /> Lock position
@@ -2750,38 +2768,108 @@ const LABEL_POSITIONS: [LabelPosition | '', string][] = [
   ['hidden', 'Hidden'],
 ];
 
-/** Where items' labels sit and how big they are, for one item or several (mixed values show as such). */
+/** An area's or frame's icon: the one chosen, and a search to pick or change it. */
+function IconChooser({ value, color, icons, onOpen, onChange }: { value?: string; color: string; icons: IconDef[]; onOpen: () => void; onChange: (src: string | undefined) => void }) {
+  const theme = useContext(ThemeContext);
+  const [q, setQ] = useState('');
+  const query = q.trim().toLowerCase();
+  const hits = useMemo(() => (query.length < 2 ? [] : searchIcons(icons, query).slice(0, 24)), [icons, query]);
+  const tint = (src: string) => imageHref(src, isIsoIcon(src) ? color : undefined, theme);
+  return (
+    <Field label="Icon">
+      <div className="isd-icon-choice">
+        {value && (
+          <>
+            <img src={tint(value)} alt="" />
+            <button type="button" className="isd-btn" onClick={() => onChange(undefined)}>
+              Remove
+            </button>
+          </>
+        )}
+        <input
+          className="isd-input"
+          aria-label="Search icons"
+          placeholder={value ? 'Search to change' : 'Search icons, like vpc'}
+          value={q}
+          onFocus={onOpen}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </div>
+      {query.length >= 2 && (
+        <div className="isd-icon-hits">
+          {hits.length ? (
+            hits.map((i) => (
+              <button
+                key={i.id}
+                type="button"
+                title={i.name}
+                aria-label={i.name}
+                onClick={() => {
+                  onChange(i.src);
+                  setQ('');
+                }}
+              >
+                <img src={tint(i.src)} alt="" loading="lazy" />
+              </button>
+            ))
+          ) : (
+            <span className="isd-hint">No icons match.</span>
+          )}
+        </div>
+      )}
+    </Field>
+  );
+}
+
+const AREA_LABEL_POSITIONS: [LabelPosition | '', string][] = [
+  ['', 'Top left'],
+  ['top', 'Top center'],
+  ['above', 'Above the outline'],
+  ['floor', 'On the floor'],
+  ['hidden', 'Hidden'],
+];
+
+/**
+ * Where items' labels sit and how big they are, for one item or several
+ * (mixed values show as such). Areas and frames have positions of their own;
+ * with both kinds selected only the size applies to all.
+ */
 function LabelPlacement({ nodes, onChange }: { nodes: DiagramNode[]; onChange: (patch: Partial<DiagramNode>) => void }) {
-  const areas = nodes.every((n) => n.kind === 'area' || n.kind === 'circleArea');
+  if (!nodes.length) return null;
+  const titled = (n: DiagramNode) => n.kind === 'area' || n.kind === 'frame';
+  const circles = nodes.every((n) => n.kind === 'circleArea');
+  const kinds = nodes.every(titled) ? AREA_LABEL_POSITIONS : nodes.some(titled) || nodes.some((n) => n.kind === 'circleArea') ? null : LABEL_POSITIONS;
   const one = <K extends 'labelPosition' | 'labelSize'>(k: K) => (nodes.every((n) => n[k] === nodes[0][k]) ? nodes[0][k] : null);
   const pos = one('labelPosition');
   const size = one('labelSize');
   return (
     <>
-      {areas ? (
+      {circles ? (
         <label className="isd-check">
           <input type="checkbox" checked={pos === 'hidden'} onChange={(e) => onChange({ labelPosition: e.target.checked ? 'hidden' : undefined })} /> Hide label
         </label>
       ) : (
-        <Field label="Label position">
-          <select
-            className="isd-input"
-            aria-label="Label position"
-            value={pos === null ? 'mixed' : pos ?? ''}
-            onChange={(e) => onChange({ labelPosition: (e.target.value || undefined) as LabelPosition | undefined })}
-          >
-            {pos === null && (
-              <option value="mixed" disabled>
-                Mixed
-              </option>
-            )}
-            {LABEL_POSITIONS.map(([v, name]) => (
-              <option key={v} value={v}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        kinds && (
+          <Field label="Label position">
+            <select
+              className="isd-input"
+              aria-label="Label position"
+              value={pos === null ? 'mixed' : pos === 'top-left' ? '' : pos ?? ''}
+              onChange={(e) => onChange({ labelPosition: (e.target.value || undefined) as LabelPosition | undefined })}
+            >
+              {pos === null && (
+                <option value="mixed" disabled>
+                  Mixed
+                </option>
+              )}
+              {kinds.map(([v, name]) => (
+                <option key={v} value={v}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )
       )}
       <Field label="Label size">
         <Segmented

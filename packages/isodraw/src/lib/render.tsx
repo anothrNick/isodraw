@@ -251,7 +251,7 @@ function FrameNode({ node, proj }: { node: DiagramNode; proj: Projector }) {
         strokeDasharray={node.dashed ? '6 4' : undefined}
         strokeLinejoin="round"
       />
-      {node.label && (
+      {node.label && node.labelPosition === 'floor' && (
         <Ground proj={proj} z={node.z}>
           <g transform={f.transform}>
             <path d={`M${x0},${y0} H${x0 + tabW} V${y0 + 14} L${x0 + tabW - 6},${y0 + 20} H${x0} Z`} fill={node.color} fillOpacity={theme === 'dark' ? 0.9 : 1} />
@@ -430,7 +430,7 @@ function labelBlock(lines: string[], sub: string | undefined, font: number, x: n
  */
 export function nodeLabelLayout(node: DiagramNode, proj: Projector): NodeLabelLayout | null {
   if (!node.label || node.kind === 'text' || node.kind === 'note' || node.kind === 'frame' || node.kind === 'area' || node.kind === 'slide') return null;
-  const pos = node.labelPosition;
+  const pos = AREA_ONLY.has(node.labelPosition!) ? undefined : node.labelPosition;
   if (pos === 'hidden') return null;
   const font = labelFont(node.labelSize);
   const subFont = sublabelFont(font);
@@ -472,12 +472,196 @@ export function nodeLabelLayout(node: DiagramNode, proj: Projector): NodeLabelLa
   return labelBlock(lines, sub, font, a.x, a.y - 0.8 * LABEL_LINE, 'middle', false);
 }
 
-function Label({ node, proj }: { node: DiagramNode; proj: Projector }) {
+type Box = { x: number; y: number; w: number; h: number };
+const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+const grow = (b: Box, m: number): Box => ({ x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m });
+
+/**
+ * Every component's label, laid out so none draws over another: labels whose
+ * position was chosen stay where they are, and an automatic label that would
+ * land on an earlier one moves above its item, beside it, or below the label
+ * in its way, whichever covers the least (labels first, then other items).
+ * Older items keep their spots; the newer one moves.
+ */
+export function labelLayouts(nodes: DiagramNode[], proj: Projector): Map<string, NodeLabelLayout> {
+  const out = new Map<string, NodeLabelLayout>();
+  const taken: Box[] = [];
+  const auto: [DiagramNode, NodeLabelLayout][] = [];
+  for (const n of nodes) {
+    if (isSlide(n)) continue;
+    const l = nodeLabelLayout(n, proj);
+    if (!l) continue;
+    if (l.inside || (n.labelPosition && !AREA_ONLY.has(n.labelPosition))) {
+      out.set(n.id, l);
+      if (!l.inside) taken.push(l.box);
+    } else auto.push([n, l]);
+  }
+  if (!auto.length) return out;
+  const items = nodes
+    .filter((n) => !isSlide(n) && !isContainer(n) && n.kind !== 'text' && n.kind !== 'note' && n.kind !== 'frame')
+    .map((n) => {
+      const b = itemScreenBox(n, proj);
+      return { id: n.id, box: { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 } };
+    });
+  for (const [n, base] of auto) {
+    const onLabels = (l: NodeLabelLayout) => taken.reduce((sum, b) => sum + overlap(grow(l.box, 2), b), 0);
+    let pick = base;
+    if (onLabels(base) > 0) {
+      const onItems = (l: NodeLabelLayout) => items.reduce((sum, it) => sum + (it.id === n.id ? 0 : overlap(l.box, it.box)), 0);
+      // Below the labels in its way, as a second row.
+      const inWay = taken.filter((b) => overlap(grow(base.box, 2), b) > 0);
+      const dy = Math.max(...inWay.map((b) => b.y + b.h)) + 3 - base.box.y;
+      const lower = { ...base, y: base.y + dy, box: { ...base.box, y: base.box.y + dy } };
+      const candidates = [base, ...(['above', 'right', 'left'] as const).map((p) => nodeLabelLayout({ ...n, labelPosition: p }, proj)!), lower];
+      let best = Infinity;
+      for (const c of candidates) {
+        const score = onLabels(c) * 10 + onItems(c);
+        if (score < best - 0.5) [best, pick] = [score, c];
+      }
+    }
+    out.set(n.id, pick);
+    taken.push(pick.box);
+  }
+  return out;
+}
+
+const AREA_ONLY = new Set(['top-left', 'top', 'floor']);
+
+/** Where a horizontal line at screen height `y` crosses a convex polygon. */
+function spanAt(poly: Pt[], y: number): [number, number] | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    if ((a.y - y) * (b.y - y) > 0) continue;
+    if (a.y === b.y) {
+      lo = Math.min(lo, a.x, b.x);
+      hi = Math.max(hi, a.x, b.x);
+      continue;
+    }
+    const x = a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x);
+    lo = Math.min(lo, x);
+    hi = Math.max(hi, x);
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
+export interface AreaLabelLayout {
+  /** The title as drawn, cut to fit. */
+  text: string;
+  font: number;
+  /** Left edge of the title (after the icon) and its middle line. */
+  x: number;
+  y: number;
+  icon?: { x: number; y: number; size: number };
+  /** Outside the area, above its top edge (drawn with a halo). */
+  outside: boolean;
+  /** Everything the label covers, in scene px (a frame's tab included). */
+  box: { x: number; y: number; w: number; h: number };
+}
+
+/**
+ * An area's or frame's title, standing upright: in the first spot from the
+ * top of its outline where it fits, at the left ('top-left', the default) or
+ * centered ('top'), or outside above the top edge ('above'). An icon (`src`)
+ * goes before it. If it fits nowhere in the top part, it's cut where there's
+ * the most room. Frames draw it on a tab.
+ */
+export function areaLabelLayout(node: DiagramNode, proj: Projector): AreaLabelLayout | null {
+  if (!node.label || (node.kind !== 'area' && node.kind !== 'frame')) return null;
+  const pos = node.labelPosition;
+  if (pos === 'hidden' || pos === 'floor') return null;
+  const tab = node.kind === 'frame';
+  const font = ((tab ? 11 : 13) * labelFont(node.labelSize)) / LABEL_FONT;
+  const iconSize = node.src ? Math.round(font * 1.4) : 0;
+  const gap = node.src ? 5 : 0;
+  const tabPad = tab ? 8 : 0;
+  const boxH = Math.max(font * 1.3, iconSize) + (tab ? 6 : 0);
+  const fits = (text: string) => iconSize + gap + textWidth(text, font, 700) + 2 * tabPad;
+  const poly = footprint(node).map((q) => proj.project(q.x, q.y, node.z));
+  const ys = poly.map((p) => p.y);
+  const ymin = Math.min(...ys);
+  const ymax = Math.max(...ys);
+  const make = (text: string, left: number, top: number, outside: boolean): AreaLabelLayout => {
+    const w = fits(text);
+    const midY = top + boxH / 2;
+    return {
+      text,
+      font,
+      x: left + tabPad + iconSize + gap,
+      y: midY,
+      icon: node.src ? { x: left + tabPad, y: midY - iconSize / 2, size: iconSize } : undefined,
+      outside,
+      box: { x: left, y: top, w, h: boxH },
+    };
+  };
+  const need = fits(node.label);
+  if (pos === 'above') {
+    // Over a top edge, from its left end; over a top corner (2.5D), centered on it.
+    const tops = poly.filter((p) => p.y < ymin + 1).map((p) => p.x);
+    const [l, r] = [Math.min(...tops), Math.max(...tops)];
+    const xs = poly.map((p) => p.x);
+    const max = Math.max(SIDE_LABEL_W, Math.max(...xs) - Math.min(...xs));
+    const text = need > max ? truncate(node.label, max - (need - textWidth(node.label, font, 700)), font, 700) : node.label;
+    const w = fits(text);
+    return make(text, r - l > 20 ? l : l - w / 2, ymin - 5 - boxH, true);
+  }
+  const pad = tab ? 1 : 7;
+  const limit = ymin + Math.max(boxH + pad, (ymax - ymin) * 0.45);
+  let best: { lo: number; hi: number; top: number } | null = null;
+  for (let top = ymin + pad; top + boxH <= Math.max(limit, ymin + pad + boxH); top += 2) {
+    const a = spanAt(poly, top);
+    const b = spanAt(poly, top + boxH);
+    if (!a || !b) continue;
+    const lo = Math.max(a[0], b[0]) + pad;
+    const hi = Math.min(a[1], b[1]) - pad;
+    if (!best || hi - lo > best.hi - best.lo) best = { lo, hi, top };
+    if (hi - lo >= need) return make(node.label, pos === 'top' ? (lo + hi) / 2 - need / 2 : lo, top, false);
+    if (top + boxH > limit) break;
+  }
+  if (!best) return null;
+  const room = best.hi - best.lo - (need - textWidth(node.label, font, 700));
+  const text = truncate(node.label, Math.max(font, room), font, 700);
+  const w = fits(text);
+  return make(text, pos === 'top' ? (best.lo + best.hi) / 2 - w / 2 : best.lo, best.top, false);
+}
+
+function AreaLabel({ node, proj }: { node: DiagramNode; proj: Projector }) {
   const theme = useTheme();
-  // Text and notes carry their own text; a frame's title is its tab.
-  if (!node.label || node.kind === 'text' || node.kind === 'note' || node.kind === 'frame' || node.labelPosition === 'hidden') return null;
+  const l = areaLabelLayout(node, proj);
+  if (!l) return null;
+  const tab = node.kind === 'frame';
+  const ink = node.labelColor ?? (tab ? contrastText(node.color) : shade(node.color, theme === 'dark' ? 1.5 : 0.6));
+  const halo = l.outside && !tab ? { stroke: INK[theme].halo, strokeWidth: 3, strokeLinejoin: 'round' as const, paintOrder: 'stroke' } : {};
+  // A picture that isn't an isometric icon is drawn as is: a provider's own icon.
+  const href = node.src ? imageHref(node.src, isIsoIcon(node.src) ? node.color : undefined, theme) : '';
+  return (
+    <g data-label-of={node.id} pointerEvents="none" style={{ userSelect: 'none' }}>
+      {tab && (
+        <path
+          d={`M${l.box.x},${l.box.y} H${l.box.x + l.box.w} V${l.box.y + l.box.h - 6} L${l.box.x + l.box.w - 6},${l.box.y + l.box.h} H${l.box.x} Z`}
+          fill={node.color}
+          fillOpacity={theme === 'dark' ? 0.9 : 1}
+        />
+      )}
+      {l.icon && <image href={href} x={l.icon.x} y={l.icon.y} width={l.icon.size} height={l.icon.size} preserveAspectRatio="xMidYMid meet" />}
+      <text x={l.x} y={l.y} fontSize={l.font} fontWeight={700} dominantBaseline="central" fill={ink} {...halo}>
+        {l.text !== node.label && <title>{node.label}</title>}
+        {l.text}
+      </text>
+    </g>
+  );
+}
+
+function Label({ node, proj, layout }: { node: DiagramNode; proj: Projector; layout?: NodeLabelLayout | null }) {
+  const theme = useTheme();
+  // Text and notes carry their own text.
+  if (!node.label || node.kind === 'text' || node.kind === 'note' || node.labelPosition === 'hidden') return null;
+  if (node.kind === 'frame') return node.labelPosition === 'floor' ? null : <AreaLabel node={node} proj={proj} />;
+  if (node.kind === 'area' && node.labelPosition !== 'floor') return <AreaLabel node={node} proj={proj} />;
   if (node.kind === 'area') {
-    // Area labels sit inside the (upright) top-left corner, painted on the ground, cut to the area's width.
+    // Painted on the ground inside the (upright) top-left corner, like a floor marking, cut to the area's width.
     const f = uprightFrame(node, proj, 'flip');
     const size = (13 * labelFont(node.labelSize)) / LABEL_FONT;
     const shown = truncate(node.label, Math.max(TILE, (f.w - 0.6) * TILE), size, 700);
@@ -500,7 +684,7 @@ function Label({ node, proj }: { node: DiagramNode; proj: Projector }) {
       </Ground>
     );
   }
-  const l = nodeLabelLayout(node, proj);
+  const l = layout === undefined ? nodeLabelLayout(node, proj) : layout;
   if (!l) return null;
   const sublabel = node.sublabel?.trim();
   const cut = l.lines.join(' ') !== node.label.replace(/\s+/g, ' ') || (!!sublabel && l.sub !== sublabel);
@@ -1015,6 +1199,7 @@ export function SceneContent({
   ground.sort((a, b) => a.z - b.z || depth.get(a.id)! - depth.get(b.id)! || order.get(a.id)! - order.get(b.id)!);
   const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
   const sorted = depthSort(solids, proj);
+  const labels = useMemo(() => labelLayouts(diagram.nodes, proj), [diagram.nodes, proj]);
   const animated = animate && diagram.edges.some((e) => e.animation && e.animation !== 'none');
   const pictures = theme === 'dark' && diagram.nodes.some((n) => n.kind === 'image' && !isIsoIcon(n.src) && (n.imageStyle ?? 'tile') !== 'tile');
   return (
@@ -1038,7 +1223,7 @@ export function SceneContent({
         <NodeShape key={n.id} node={n} proj={proj} idPrefix={idPrefix} />
       ))}
       {/* Labels on top so they stay readable. */}
-      {diagram.nodes.map((n) => (isSlide(n) ? null : <Label key={`l-${n.id}`} node={n} proj={proj} />))}
+      {diagram.nodes.map((n) => (isSlide(n) ? null : <Label key={`l-${n.id}`} node={n} proj={proj} layout={labels.get(n.id) ?? null} />))}
       {diagram.edges.map((e) => {
         const a = byId.get(e.from);
         const b = byId.get(e.to);
@@ -1101,7 +1286,7 @@ function Spotlight({ diagram: source, node: raw, proj, bounds, idPrefix }: { dia
       <g filter={`url(#${shadow})`}>
         <NodeShape node={node} proj={proj} idPrefix={`${idPrefix}-spot`} />
       </g>
-      <Label node={node} proj={proj} />
+      <Label node={node} proj={proj} layout={labelLayouts(diagram.nodes, proj).get(node.id) ?? null} />
       {edges.map((e) => {
         const a = byId.get(e.from);
         const b = byId.get(e.to);
@@ -1132,12 +1317,13 @@ export function ShapePreview({ node, size = 44 }: { node: DiagramNode; size?: nu
 /** Scene-space bounds of everything drawn for a diagram, including labels. */
 export function sceneBounds(d: Diagram, proj: Projector, pad = 28): { x: number; y: number; w: number; h: number } {
   const pts: Pt[] = [];
+  const labels = labelLayouts(d.nodes, proj);
   for (const n of d.nodes) {
     if (isSlide(n)) continue;
     const top = n.z + (isFlat(n) ? 0 : n.kind === 'sphere' ? Math.min(n.w, n.d) : n.h);
     for (const q of footprint(n)) pts.push(proj.project(q.x, q.y, n.z), proj.project(q.x, q.y, top));
-    const l = nodeLabelLayout(n, proj);
-    if (l && !l.inside) pts.push({ x: l.box.x, y: l.box.y }, { x: l.box.x + l.box.w, y: l.box.y + l.box.h + 2 });
+    const l = labels.get(n.id) ?? areaLabelLayout(n, proj);
+    if (l && !('inside' in l && l.inside)) pts.push({ x: l.box.x, y: l.box.y }, { x: l.box.x + l.box.w, y: l.box.y + l.box.h + 2 });
     if (n.lifeline) {
       const t = lineTop(n);
       pts.push(proj.project(t.x, t.y + n.lifeline, n.z));

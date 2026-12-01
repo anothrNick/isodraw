@@ -58,6 +58,7 @@ isodraw icons [search]                         # icons for --icon, by Terraform 
 isodraw nodes add <diagram> --label "Redis" --icon aws_elasticache_cluster --near "API"
 isodraw nodes update <diagram> <item> [--label L] [--color #hex] [--kind K] [--icon T]
 isodraw nodes update <diagram> "Orders DB" --sublabel "PostgreSQL 16" --label-position right --label-size l
+isodraw nodes update <diagram> "VPC" --label-position top --icon isodraw:cloud
 isodraw nodes remove <diagram> <item>
 isodraw edges add <diagram> "API" "Redis" --label cache [--style solid|dashed|dotted] [--start-label 1] [--end-label "0..*"]
 isodraw edges remove <diagram> <from> <to>

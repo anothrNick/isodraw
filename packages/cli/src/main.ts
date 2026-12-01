@@ -30,6 +30,7 @@ Usage: isodraw <command> [options]   (add --json to any command for JSON output)
   nodes add <diagram> --label L [--kind K] [--icon T] [--in AREA] [--near ITEM] [--doc-file F] [label options]
   nodes update <diagram> <item> [--label L] [--color #hex] [--kind K] [--icon T] [label options]
       label options: --sublabel "PostgreSQL 16"  --label-position below|above|left|right|inside|hidden|default  --label-size s|m|l
+      areas and frames: --label-position top-left|top|above|floor|hidden, and --icon puts an icon beside the title
   nodes remove <diagram> <item>
   edges add <diagram> <from> <to> [--label L] [--style solid|dashed|dotted] [--start-label 1] [--end-label 0..*]
   edges update <diagram> <from> <to> [--label L] [--style S] [--start-label L] [--end-label L]

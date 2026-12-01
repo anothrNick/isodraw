@@ -33,7 +33,9 @@ label is ambiguous the error lists the ids to use.
 - \`isodraw nodes update <diagram> <item> [--label …] [--color #hex] [--icon …]\`
   Both take \`--sublabel "PostgreSQL 16"\` (a quieter second line),
   \`--label-position below|above|left|right|inside|hidden\` and
-  \`--label-size s|m|l\` (\`default\` puts either back).
+  \`--label-size s|m|l\` (\`default\` puts either back). An area's or frame's
+  title stands at its \`top-left\` (default), \`top\`, \`above\` the outline,
+  on the \`floor\` or \`hidden\`; \`--icon isodraw:cloud\` puts an icon beside it.
 - \`isodraw nodes remove <diagram> <item>\` (also removes its connections)
 - \`isodraw edges add <diagram> <from> <to> [--label "SQL"] [--style dashed] [--start-label 1] [--end-label "0..*"]\`
   (\`edges update\` takes the same; an empty value removes a label)
@@ -151,7 +153,7 @@ export const MCP_GUIDE = `# Using IsoDraw's MCP tools
     ]
 
 Ops: addNode, updateNode, removeNode, addEdge, updateEdge, removeEdge, setDoc, addNote, addDetail, addSequence, addMessage, addSlide, updateSlide, orderSlides.
-Items also take "sublabel" (a second line, like a version), "labelPosition" (below, above, left, right, inside, hidden) and "labelSize" (s, m, l); connections take "startLabel" and "endLabel" (like "1" and "0..*").
+Items also take "sublabel" (a second line, like a version), "labelPosition" (below, above, left, right, inside, hidden) and "labelSize" (s, m, l); connections take "startLabel" and "endLabel" (like "1" and "0..*"). Areas and frames take "labelPosition" top-left (default), top, above, floor or hidden, and an "icon" beside their title, like "isodraw:cloud".
 Never give coordinates: the platform places everything.
 
 ## Presentations
