@@ -103,6 +103,9 @@ function Nav() {
           <a {...linkProps('/playground')} className="rounded-md px-2.5 py-1.5 hover:bg-accent hover:text-foreground">
             Playground
           </a>
+          <a href="/blog/" className="rounded-md px-2.5 py-1.5 hover:bg-accent hover:text-foreground">
+            Blog
+          </a>
         </nav>
         <div className="ml-auto flex items-center gap-1.5">
           <Button asChild variant="ghost" size="icon-sm">
@@ -610,6 +613,9 @@ function Footer() {
           </a>
           <a href="/docs/" className="hover:text-foreground">
             Docs
+          </a>
+          <a href="/blog/" className="hover:text-foreground">
+            Blog
           </a>
           <a href="/privacy" className="hover:text-foreground">
             Privacy

@@ -11,3 +11,5 @@ playwright-report
 
 # Built from web/docs by web/docs/build.mjs
 web/public/docs/
+# Built from web/blog by web/blog/build.mjs
+web/public/blog/

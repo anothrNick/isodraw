@@ -1,0 +1,103 @@
+/* IsoDraw blog: builds on the docs stylesheet (tokens, top bar, prose, code, callouts), with a
+   reading column, a byline, a sticky table of contents on wide screens and a folding one on narrow. */
+
+.blog .brand-docs { display: inline; }
+
+/* ---------- post ---------- */
+.post-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: 48px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+.post { min-width: 0; padding: 32px 0 8px; }
+.post article, .post .more { max-width: 720px; }
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px;
+  font-size: 0.88rem;
+  font-weight: 550;
+  color: var(--muted);
+  text-decoration: none;
+}
+.back:hover { color: var(--fg); }
+
+.post-head { margin: 20px 0 0; }
+.post-head h1 { font-size: 2.5rem; line-height: 1.15; letter-spacing: -0.025em; text-wrap: balance; }
+.post-head .lead { margin-top: 14px; font-size: 1.2rem; line-height: 1.55; text-wrap: pretty; }
+
+.byline { display: flex; align-items: center; gap: 12px; margin-top: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--line); }
+.byline strong { display: block; color: var(--fg); font-size: 0.95rem; font-weight: 620; line-height: 1.3; }
+.byline .meta { display: block; color: var(--muted); font-size: 0.85rem; line-height: 1.4; }
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  font-size: 0.85rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.post .prose { margin-top: 32px; font-size: 1.04rem; line-height: 1.75; }
+.post .prose > p:first-child { font-size: 1.1rem; color: var(--fg); }
+
+/* The sticky table of contents (the docs' .toc), lined up with the article. */
+.post-layout .toc { padding: 112px 0 40px; }
+
+/* On narrow screens it folds above the article instead. */
+.toc-inline { display: none; margin-top: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-soft); font-size: 0.92rem; }
+.toc-inline summary { cursor: pointer; padding: 10px 16px; font-weight: 600; color: var(--fg); }
+.toc-inline ul { list-style: none; margin: 0; padding: 0 16px 12px; }
+.toc-inline li { margin: 4px 0; }
+.toc-inline li.d3 { padding-left: 14px; }
+.toc-inline a { color: var(--fg-soft); text-decoration: none; }
+.toc-inline a:hover { color: var(--accent); }
+
+/* ---------- lists of posts ---------- */
+.blog-index { max-width: 760px; margin: 0 auto; padding: 48px 32px 8px; }
+.blog-index .post-head { margin: 0 0 32px; }
+.post-list { display: grid; gap: 16px; }
+.post-card {
+  display: grid;
+  gap: 4px;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--fg-soft);
+  text-decoration: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.post-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: var(--shadow); }
+.post-card time, .post-card small { color: var(--muted); font-size: 0.82rem; }
+.post-card strong { color: var(--fg); font-size: 1.2rem; line-height: 1.35; letter-spacing: -0.01em; }
+.post-card span { line-height: 1.55; }
+
+.more { margin-top: 56px; display: grid; gap: 14px; }
+.more h2 { margin: 0 0 4px; font-size: 1.1rem; }
+
+.blog-foot { max-width: 1016px; margin: 48px auto 0; padding: 20px 32px 32px; }
+
+@media (max-width: 1100px) {
+  .post-layout { grid-template-columns: minmax(0, 1fr); max-width: 784px; }
+  .post-layout > .toc, .post-layout > span:last-child { display: none; }
+  .toc-inline { display: block; }
+}
+@media (max-width: 860px) {
+  .post-layout, .blog-index { padding-left: 16px; padding-right: 16px; }
+  .post-head h1 { font-size: 1.9rem; }
+  .post-head .lead { font-size: 1.08rem; }
+  .blog-index { padding-top: 32px; }
+  .blog-foot { padding-left: 16px; padding-right: 16px; }
+}
+.blog-foot a { text-decoration: none; }
+.blog-foot a:hover { color: var(--fg); }

@@ -59,6 +59,7 @@
 
   // Search over every page's sections.
   const dialog = document.querySelector('.search-dialog');
+  if (!dialog) return; // the blog shares this script but has no search
   const input = dialog.querySelector('input');
   const results = dialog.querySelector('.results');
   let index = null;

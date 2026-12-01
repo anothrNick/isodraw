@@ -53,7 +53,7 @@ function docs(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         const path = req.url?.split(/[?#]/)[0] ?? '';
-        if (req.method === 'GET' && /^\/docs(\/[\w-]+)*\/?$/.test(path)) req.url = `${path.replace(/\/?$/, '/')}index.html`;
+        if (req.method === 'GET' && /^\/(docs|blog)(\/[\w-]+)*\/?$/.test(path)) req.url = `${path.replace(/\/?$/, '/')}index.html`;
         next();
       });
     },
