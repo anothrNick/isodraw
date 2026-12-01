@@ -50,7 +50,8 @@ for (const file of readdirSync(here('./posts')).filter((f) => f.endsWith('.md'))
   const date = meta.date || m[1];
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`posts/${file}: date must be YYYY-MM-DD`);
   const words = body.replace(/```[\s\S]*?```/g, ' ').split(/\s+/).filter(Boolean).length;
-  posts.push({ ...meta, slug: m[2], date, minutes: Math.max(1, Math.round(words / 230)), ...render(body, { imageDir: here('./images/'), imageUrl: '/blog/images/' }) });
+  const images = (body.match(/^!\[/gm) || []).length; // about 8 seconds to look at each screenshot
+  posts.push({ ...meta, slug: m[2], date, minutes: Math.max(1, Math.round(words / 230 + (images * 8) / 60)), ...render(body, { imageDir: here('./images/'), imageUrl: '/blog/images/' }) });
 }
 posts.sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
 const slugs = new Set();
