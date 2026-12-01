@@ -104,8 +104,8 @@ Read tools are marked read-only to the client. With a read-only connection, writ
 
 | Change | What it does |
 | --- | --- |
-| `addNode`, `updateNode`, `removeNode` | Components, areas, text, notes and frames: label, kind or icon, color, doc, the area it's `in` and what it's `near`. Removing one also removes its connections. |
-| `addEdge`, `updateEdge`, `removeEdge` | Connections between items, with a label and a solid, dashed or dotted style |
+| `addNode`, `updateNode`, `removeNode` | Components, areas, text, notes and frames: label, kind or icon, color, doc, the area it's `in` and what it's `near`, plus a `sublabel` (a second line, like a version), `labelPosition` (below, above, left, right, inside, hidden) and `labelSize` (s, m, l). Removing one also removes its connections. |
+| `addEdge`, `updateEdge`, `removeEdge` | Connections between items, with a label, a solid, dashed or dotted style, and a `startLabel` and `endLabel` at the ends (like `1` and `0..*`) |
 | `setDoc` | The Markdown doc of a component, a connection, or a level's overview |
 | `addDetail` | Give a component an empty detail diagram to fill |
 | `addSequence`, `addMessage` | A sequence diagram: participants left to right and messages top to bottom (call, async, return, self) |

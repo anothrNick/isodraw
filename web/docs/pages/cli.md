@@ -57,8 +57,9 @@ isodraw icons [search]                         # icons for --icon, by Terraform 
 ```bash
 isodraw nodes add <diagram> --label "Redis" --icon aws_elasticache_cluster --near "API"
 isodraw nodes update <diagram> <item> [--label L] [--color #hex] [--kind K] [--icon T]
+isodraw nodes update <diagram> "Orders DB" --sublabel "PostgreSQL 16" --label-position right --label-size l
 isodraw nodes remove <diagram> <item>
-isodraw edges add <diagram> "API" "Redis" --label cache [--style solid|dashed|dotted]
+isodraw edges add <diagram> "API" "Redis" --label cache [--style solid|dashed|dotted] [--start-label 1] [--end-label "0..*"]
 isodraw edges remove <diagram> <from> <to>
 isodraw docs set <diagram> --item "Redis" --file redis.md    # or Markdown on stdin
 isodraw apply <diagram> --file changes.json [--dry-run]      # many changes at once

@@ -22,6 +22,9 @@ export type ShapeKind =
   /** A slide: a region of the diagram to present. Shown only in the editor and the presenter. */
   | 'slide';
 
+export type LabelPosition = 'below' | 'above' | 'left' | 'right' | 'inside' | 'hidden';
+export type LabelSize = 's' | 'm' | 'l';
+
 /** How an image node is drawn in the 2.5D view. */
 export type ImageStyle = 'tile' | 'flat' | 'standing';
 
@@ -45,6 +48,16 @@ export interface DiagramNode {
   color: string;
   label?: string;
   labelColor?: string;
+  /**
+   * Where the label sits: below the item, above it, to its left or right, on
+   * it, or not shown. Unset: on the face of a flat-view block when it fits,
+   * otherwise below. For areas only 'hidden' applies.
+   */
+  labelPosition?: LabelPosition;
+  /** Label size: small, medium (default) or large. */
+  labelSize?: LabelSize;
+  /** A second, quieter line under the label: a technology or version, like "PostgreSQL 16". */
+  sublabel?: string;
   opacity?: number;
   /** For areas: draw a dashed border. */
   dashed?: boolean;
@@ -160,6 +173,15 @@ export interface DiagramEdge {
   label?: string;
   /** Where along the line the label sits (0..1 by length; default the middle). Tidy picks the clearest spot. */
   labelT?: number;
+  /**
+   * How far the label sits off the line, in px at normal zoom (to one side or,
+   * negative, the other); 0 is on the line. Set when a person places the label,
+   * and from then on Tidy and live routing leave its spot alone.
+   */
+  labelOffset?: number;
+  /** Small labels at the line's ends, like "1..*" or a port number. */
+  startLabel?: string;
+  endLabel?: string;
   /** Markdown documentation for this connection. */
   doc?: string;
   /** @deprecated use lineStyle */

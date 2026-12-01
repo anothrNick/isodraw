@@ -72,6 +72,23 @@ describe('applyOps', () => {
     await expect(applyOps(d, [{ op: 'removeEdge', from: 'api', to: 'db' }])).rejects.toThrow(/No connection/);
   });
 
+  it('sets label options on items and end labels on connections', async () => {
+    let d = (await applyOps(base(), [
+      { op: 'updateNode', item: 'db', sublabel: 'PostgreSQL 16', labelPosition: 'right', labelSize: 'l' },
+      { op: 'updateEdge', from: 'api', to: 'db', startLabel: '1', endLabel: '0..*' },
+    ])).diagram;
+    expect(d.nodes.find((n) => n.id === 'db')).toMatchObject({ sublabel: 'PostgreSQL 16', labelPosition: 'right', labelSize: 'l' });
+    expect(d.edges[0]).toMatchObject({ startLabel: '1', endLabel: '0..*' });
+    d = (await applyOps(d, [
+      { op: 'updateNode', item: 'db', sublabel: '', labelPosition: null, labelSize: 'm' },
+      { op: 'updateEdge', from: 'api', to: 'db', endLabel: '' },
+    ])).diagram;
+    const db = d.nodes.find((n) => n.id === 'db')!;
+    expect([db.sublabel, db.labelPosition, db.labelSize]).toEqual([undefined, undefined, undefined]);
+    expect(d.edges[0].endLabel).toBeUndefined();
+    await expect(applyOps(d, [{ op: 'updateNode', item: 'db', labelPosition: 'middle' as never }])).rejects.toThrow(/labelPosition is one of/);
+  });
+
   it('works inside detail diagrams, and their overview is the component doc', async () => {
     const { diagram } = await applyOps(base(), [
       { op: 'addNode', label: 'schema check', level: 'orders-api' },

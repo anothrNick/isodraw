@@ -30,6 +30,8 @@ import {
   type DiagramNode,
   type LevelPath,
   type DocTarget,
+  type LabelPosition,
+  type LabelSize,
   type LineStyle,
   type ShapeKind,
 } from './lib';
@@ -40,6 +42,44 @@ import { COL, ROW, messageEdge, messageHeights, nextMessageY, reach, type Messag
  * and a future MCP server will use the same ones. Items are named by id or
  * label; `level` is a path of components drilled into ("orders/validate").
  */
+/** How an item's label is shown: a second line, where it sits and its size ("" clears the second line, null the others). */
+export interface LabelOpts {
+  sublabel?: string;
+  labelPosition?: LabelPosition | null;
+  labelSize?: LabelSize | null;
+}
+/** Small labels at a connection's ends, like "1" and "0..*" ("" clears one). */
+export interface EndLabels {
+  startLabel?: string;
+  endLabel?: string;
+}
+
+const LABEL_POSITIONS = new Set(['below', 'above', 'left', 'right', 'inside', 'hidden']);
+const LABEL_SIZES = new Set(['s', 'm', 'l']);
+
+/** The label fields an op sets on an item, checked. */
+function labelPatch(op: LabelOpts): Partial<DiagramNode> {
+  const patch: Partial<DiagramNode> = {};
+  if (op.sublabel !== undefined) patch.sublabel = op.sublabel.trim() || undefined;
+  if (op.labelPosition !== undefined) {
+    if (op.labelPosition !== null && !LABEL_POSITIONS.has(op.labelPosition)) throw new OpError(`labelPosition is one of ${[...LABEL_POSITIONS].join(', ')}.`);
+    patch.labelPosition = op.labelPosition ?? undefined;
+  }
+  if (op.labelSize !== undefined) {
+    if (op.labelSize !== null && !LABEL_SIZES.has(op.labelSize)) throw new OpError('labelSize is s, m or l.');
+    patch.labelSize = op.labelSize === 'm' ? undefined : op.labelSize ?? undefined;
+  }
+  return patch;
+}
+
+/** The end labels an op sets on a connection. */
+function endLabelPatch(op: EndLabels): Partial<DiagramEdge> {
+  const patch: Partial<DiagramEdge> = {};
+  if (op.startLabel !== undefined) patch.startLabel = op.startLabel.trim() || undefined;
+  if (op.endLabel !== undefined) patch.endLabel = op.endLabel.trim() || undefined;
+  return patch;
+}
+
 export type Op = { level?: string } & (
   | {
       op: 'addNode';
@@ -54,7 +94,7 @@ export type Op = { level?: string } & (
       /** An item to put it next to. */
       near?: string;
       doc?: string;
-    }
+    } & LabelOpts
   | {
       op: 'updateNode';
       item: string;
@@ -64,10 +104,10 @@ export type Op = { level?: string } & (
       icon?: string;
       /** Give it a lifeline this long (a sequence participant), or 0 / null to take it away. */
       lifeline?: number | null;
-    }
+    } & LabelOpts
   | { op: 'removeNode'; item: string }
-  | { op: 'addEdge'; from: string; to: string; label?: string; style?: LineStyle }
-  | { op: 'updateEdge'; from: string; to: string; label?: string; style?: LineStyle }
+  | ({ op: 'addEdge'; from: string; to: string; label?: string; style?: LineStyle } & EndLabels)
+  | ({ op: 'updateEdge'; from: string; to: string; label?: string; style?: LineStyle } & EndLabels)
   | { op: 'removeEdge'; from: string; to: string }
   /** Set a doc. Without `item`, the level's overview: the diagram's doc, or inside a detail diagram its component's doc. */
   | { op: 'setDoc'; item?: string; markdown: string }
@@ -393,7 +433,7 @@ export async function applyOps(root: Diagram, ops: Op[], defaultLevel: LevelPath
             // A note's or text item's label is what it says; a frame's its title.
             const base = op.icon ? createImageNode(iconUrl(op.icon), op.label, 0, 0) : createShape(kind, 0, 0, holdsText(kind) ? { text: op.label } : { label: op.label });
             // Placed by the platform: automatic layout may move it until a person does.
-            const node: DiagramNode = { ...base, id, label: op.label, placed: 'auto', ...(op.color ? { color: op.color } : {}), ...(op.doc ? { doc: op.doc } : {}) };
+            const node: DiagramNode = { ...base, id, label: op.label, placed: 'auto', ...(op.color ? { color: op.color } : {}), ...(op.doc ? { doc: op.doc } : {}), ...labelPatch(op) };
             const area = op.in ? findNode(d, op.in) : undefined;
             if (area && !isContainer(area)) throw new OpError(`${nodeTitle(area)} isn't an area, so nothing can go in it.`);
             const near = op.near ? findNode(d, op.near) : undefined;
@@ -411,6 +451,7 @@ export async function applyOps(root: Diagram, ops: Op[], defaultLevel: LevelPath
               if (!holdsText(n.kind) || n.label !== undefined) patch.label = op.label;
             }
             if (op.color) patch.color = op.color;
+            Object.assign(patch, labelPatch(op));
             if (op.kind) {
               if (!KINDS.has(op.kind)) throw new OpError(`Unknown kind "${op.kind}".`);
               patch.kind = op.kind;
@@ -447,7 +488,7 @@ export async function applyOps(root: Diagram, ops: Op[], defaultLevel: LevelPath
             const b = findNode(d, op.to);
             if (a.id === b.id) throw new OpError('A connection needs two different items. For a self call in a sequence, use addMessage.');
             if (isSlide(a) || isSlide(b)) throw new OpError('Slides are regions to present, not things to connect.');
-            const edge = { ...createEdge(a.id, b.id, { ...(op.label ? { label: op.label } : {}), ...(op.style ? { lineStyle: op.style } : {}) }), id: freeId(d, `${a.id}-${b.id}`) };
+            const edge = { ...createEdge(a.id, b.id, { ...(op.label ? { label: op.label } : {}), ...(op.style ? { lineStyle: op.style } : {}), ...endLabelPatch(op) }), id: freeId(d, `${a.id}-${b.id}`) };
             added.push(edge.id);
             changes.push(`connected ${a.id} → ${b.id}${op.label ? ` "${op.label}"` : ''}${where}`);
             return { ...d, edges: [...d.edges, edge] };
@@ -456,6 +497,7 @@ export async function applyOps(root: Diagram, ops: Op[], defaultLevel: LevelPath
             const [e] = findEdges(d, op.from, op.to);
             const patch: Partial<DiagramEdge> = {};
             if (op.label !== undefined) patch.label = op.label || undefined;
+            Object.assign(patch, endLabelPatch(op));
             if (op.style) {
               if (messageHeights(d).has(e.id) && op.style !== (e.lineStyle ?? (e.dashed ? 'dashed' : 'solid'))) {
                 fail(`${edgeTitle(e, d.nodes)} is a sequence message: its line comes from its kind (a return is dashed), so its style can't be changed.`);

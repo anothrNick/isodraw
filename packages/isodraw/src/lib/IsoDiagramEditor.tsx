@@ -21,7 +21,7 @@ import { ShapePreview } from './render';
 import { IsoDiagramPresentation } from './Present';
 import { isSlide, refitSlides, regionAround, slideContents, slideOrder, slidePages, withSlideOrder, type SlideRef } from './slides';
 import { EDGE_STYLE_KEYS, KIND_NAMES, SHAPES, SWATCHES, createEdge, createImageNode, createShape, emptyDiagram, inFreeSpot, parseDiagram } from './shapes';
-import type { Camera, Diagram, DiagramEdge, DiagramNode, DocTarget, EdgeAnimation, IconDef, IconLibrary, LineStyle, MarkerKind, Rotation, ShapeKind, ViewMode } from './types';
+import type { Camera, Diagram, DiagramEdge, DiagramNode, DocTarget, EdgeAnimation, IconDef, IconLibrary, LabelPosition, LabelSize, LineStyle, MarkerKind, Rotation, ShapeKind, ViewMode } from './types';
 import { Field, Icon, NumberInput, ToolButton } from './ui';
 
 export interface IsoDiagramEditorProps {
@@ -2058,6 +2058,17 @@ function NodeInspector({
           <input className="isd-input" data-label-input value={node.label ?? ''} placeholder="Add a label" onChange={(e) => onChange({ label: e.target.value }, 'label')} />
         </Field>
       )}
+      {!hasText && node.kind !== 'frame' && !isArea && (
+        <Field label="Second line">
+          <input
+            className="isd-input"
+            value={node.sublabel ?? ''}
+            placeholder="e.g. PostgreSQL 16"
+            onChange={(e) => onChange({ sublabel: e.target.value || undefined }, 'sublabel')}
+          />
+        </Field>
+      )}
+      {!hasText && node.kind !== 'frame' && <LabelPlacement nodes={[node]} onChange={(patch) => onChange(patch)} />}
       {solidKinds.includes(node.kind) && (
         <Field label="Shape">
           <select className="isd-input" value={node.kind} onChange={(e) => onChange({ kind: e.target.value as ShapeKind })}>
@@ -2629,6 +2640,9 @@ function MultiInspector({
           <Field label={`Opacity${same(nodes, 'opacity', 1) === undefined ? ' · mixed' : ''}`}>
             <input type="range" min={0.1} max={1} step={0.05} value={same(nodes, 'opacity', 1) ?? 1} onChange={(e) => onNodes({ opacity: parseFloat(e.target.value) })} />
           </Field>
+          {nodes.some((n) => n.label && n.kind !== 'text' && n.kind !== 'note' && n.kind !== 'frame') && (
+            <LabelPlacement nodes={nodes.filter((n) => n.kind !== 'text' && n.kind !== 'note' && n.kind !== 'frame')} onChange={onNodes} />
+          )}
           <label className="isd-check">
             <input type="checkbox" checked={nodes.every((n) => n.locked)} onChange={(e) => onNodes({ locked: e.target.checked || undefined })} /> Lock position
           </label>
@@ -2726,6 +2740,64 @@ function MultiInspector({
   );
 }
 
+const LABEL_POSITIONS: [LabelPosition | '', string][] = [
+  ['', 'Automatic'],
+  ['below', 'Below'],
+  ['above', 'Above'],
+  ['left', 'Left'],
+  ['right', 'Right'],
+  ['inside', 'On the item'],
+  ['hidden', 'Hidden'],
+];
+
+/** Where items' labels sit and how big they are, for one item or several (mixed values show as such). */
+function LabelPlacement({ nodes, onChange }: { nodes: DiagramNode[]; onChange: (patch: Partial<DiagramNode>) => void }) {
+  const areas = nodes.every((n) => n.kind === 'area' || n.kind === 'circleArea');
+  const one = <K extends 'labelPosition' | 'labelSize'>(k: K) => (nodes.every((n) => n[k] === nodes[0][k]) ? nodes[0][k] : null);
+  const pos = one('labelPosition');
+  const size = one('labelSize');
+  return (
+    <>
+      {areas ? (
+        <label className="isd-check">
+          <input type="checkbox" checked={pos === 'hidden'} onChange={(e) => onChange({ labelPosition: e.target.checked ? 'hidden' : undefined })} /> Hide label
+        </label>
+      ) : (
+        <Field label="Label position">
+          <select
+            className="isd-input"
+            aria-label="Label position"
+            value={pos === null ? 'mixed' : pos ?? ''}
+            onChange={(e) => onChange({ labelPosition: (e.target.value || undefined) as LabelPosition | undefined })}
+          >
+            {pos === null && (
+              <option value="mixed" disabled>
+                Mixed
+              </option>
+            )}
+            {LABEL_POSITIONS.map(([v, name]) => (
+              <option key={v} value={v}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field label="Label size">
+        <Segmented
+          value={(size === null ? '' : size ?? 'm') as LabelSize}
+          options={[
+            ['s', 'Small'],
+            ['m', 'Medium'],
+            ['l', 'Large'],
+          ]}
+          onChange={(v) => onChange({ labelSize: v === 'm' ? undefined : v })}
+        />
+      </Field>
+    </>
+  );
+}
+
 function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
     <div className="isd-segmented" role="radiogroup">
@@ -2774,6 +2846,36 @@ function EdgeInspector({
       <Field label="Label">
         <input className="isd-input" data-label-input value={edge.label ?? ''} placeholder="e.g. HTTPS" onChange={(e) => onChange({ label: e.target.value }, 'label')} />
       </Field>
+      {edge.label && (
+        <>
+          <Segmented
+            value={edge.labelOffset === undefined && edge.labelT === undefined ? 'middle' : (edge.labelT ?? 0.5) < 0.35 ? 'start' : (edge.labelT ?? 0.5) > 0.65 ? 'end' : 'middle'}
+            options={[
+              ['start', 'Start'],
+              ['middle', 'Middle'],
+              ['end', 'End'],
+            ]}
+            onChange={(spot) => onChange({ labelT: spot === 'start' ? 0.2 : spot === 'end' ? 0.8 : 0.5, labelOffset: edge.labelOffset ?? 0 })}
+          />
+          <label className="isd-check">
+            <input
+              type="checkbox"
+              checked={!!edge.labelOffset}
+              onChange={(e) => onChange({ labelOffset: e.target.checked ? 16 : 0, labelT: edge.labelT ?? 0.5 })}
+            />{' '}
+            Beside the line
+          </label>
+          <p className="isd-hint">Drag the label to slide it along the line or off to one side. Tidy leaves a label you've placed where it is.</p>
+        </>
+      )}
+      <div className="isd-row">
+        <Field label="Start label">
+          <input className="isd-input" value={edge.startLabel ?? ''} placeholder="e.g. 1" onChange={(e) => onChange({ startLabel: e.target.value || undefined }, 'startLabel')} />
+        </Field>
+        <Field label="End label">
+          <input className="isd-input" value={edge.endLabel ?? ''} placeholder="e.g. 0..*" onChange={(e) => onChange({ endLabel: e.target.value || undefined }, 'endLabel')} />
+        </Field>
+      </div>
       <Field label="Color">
         <Swatches value={edge.color} onChange={(color) => onChange({ color })} />
       </Field>

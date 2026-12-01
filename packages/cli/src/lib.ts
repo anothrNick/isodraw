@@ -14,4 +14,4 @@ export { layoutLevelAsync, settleLevelAsync } from '../../isodraw/src/lib/elkLay
 export { noteDepth } from '../../isodraw/src/lib/notes';
 export { collectSlides, isSlide, refitSlides, regionAround, slideContents, slideOrder, slidePages, withSlideOrder, type SlideRef } from '../../isodraw/src/lib/slides';
 export { lineAnchor, lineTop, sideToward } from '../../isodraw/src/lib/lifelines';
-export type { Diagram, DiagramNode, DiagramEdge, DocTarget, ShapeKind, LineStyle } from '../../isodraw/src/lib/types';
+export type { Diagram, DiagramNode, DiagramEdge, DocTarget, ShapeKind, LineStyle, LabelPosition, LabelSize } from '../../isodraw/src/lib/types';

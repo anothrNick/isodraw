@@ -82,10 +82,24 @@ export const LABEL_LINES = 3;
 export const LABEL_MIN_W = 130;
 export const LABEL_MAX_W = 220;
 
+/** Font size for each label size; line height and wrap width scale with it. */
+export const LABEL_SIZES = { s: 10.5, m: LABEL_FONT, l: 15 } as const;
+export const labelFont = (size?: keyof typeof LABEL_SIZES) => LABEL_SIZES[size ?? 'm'];
+/** A sublabel is a little smaller than its label. */
+export const sublabelFont = (font: number) => Math.round(font * 0.86 * 10) / 10;
+
+/** How wide a label may wrap beside an item (left or right of it), at the medium size. */
+export const SIDE_LABEL_W = 160;
+
 /** The lines a component label is drawn in, given how wide the component is on screen. */
-export function labelLines(label: string, itemWidthPx: number): string[] {
-  const max = Math.min(LABEL_MAX_W, Math.max(LABEL_MIN_W, itemWidthPx + 30));
-  return wrapText(label, max, LABEL_FONT, LABEL_LINES);
+export function labelLines(label: string, itemWidthPx: number, font = LABEL_FONT): string[] {
+  return wrapText(label, labelWrapWidth(itemWidthPx, font), font, LABEL_LINES);
+}
+
+/** How wide a label under (or over) an item may wrap: the item's width plus a margin, within limits that grow with the font. */
+export function labelWrapWidth(itemWidthPx: number, font = LABEL_FONT): number {
+  const k = font / LABEL_FONT;
+  return Math.min(LABEL_MAX_W * k, Math.max(LABEL_MIN_W * k, itemWidthPx + 30));
 }
 
 /** Connection labels: font, pill height and padding. */
@@ -94,3 +108,6 @@ export const EDGE_LABEL_MAX_W = 200;
 export const pillWidth = (label: string) => Math.min(EDGE_LABEL_MAX_W, textWidth(label, EDGE_LABEL_FONT)) + 16;
 /** The text a connection's pill shows: cut to the pill's widest. */
 export const pillText = (label: string) => truncate(label, EDGE_LABEL_MAX_W, EDGE_LABEL_FONT);
+/** Labels at a connection's ends ("1..*", ":443"): font and widest. */
+export const END_LABEL_FONT = 10.5;
+export const END_LABEL_MAX_W = 120;

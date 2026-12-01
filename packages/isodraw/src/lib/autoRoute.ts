@@ -1,4 +1,4 @@
-import { LABEL_FONT, LABEL_LINE, labelLines, pillWidth, textWidth } from './text';
+import { LABEL_FONT, LABEL_LINE, LABEL_LINES, SIDE_LABEL_W, labelFont, labelLines, labelWrapWidth, pillWidth, sublabelFont, textWidth, wrapText } from './text';
 import { isContainer } from './containers';
 import { TILE, type Pt } from './geometry';
 import { anchorPoint, autoAnchors, interpolateZ, resolveEdge, SIDE_DIR, SIDES, simplifyPath, STUB, type ResolvedEdge } from './routing';
@@ -465,14 +465,33 @@ export function liveRoute(prev: Diagram, next: Diagram, opts: { quick?: boolean 
 
 // ---------- labels ----------
 
-/** Where an item's label sits (under its footprint, centred), in world units. */
+/**
+ * Where an item's label sits, in world units, as it's drawn in the flat view:
+ * under its footprint (centred) unless `labelPosition` puts it above, beside
+ * or on the item. A label on the item, or hidden, takes no room of its own.
+ */
 export function itemLabelBox(n: DiagramNode): Rect {
-  // Wrapped as it's drawn: to about the item's width (a footprint unit is ~TILE px across in 2D).
-  const lines = labelLines(n.label!, n.w * TILE);
-  const w = Math.max(1, Math.max(...lines.map((l) => textWidth(l, LABEL_FONT))) / TILE) / 2 + 0.2;
   const cx = n.x + n.w / 2;
-  return { x0: cx - w, y0: n.y + n.d, x1: cx + w, y1: n.y + n.d + 0.4 + (lines.length * LABEL_LINE) / TILE };
+  const cy = n.y + n.d / 2;
+  const pos = n.labelPosition;
+  if (pos === 'hidden' || pos === 'inside') return { x0: cx, y0: cy, x1: cx, y1: cy };
+  const font = labelFont(n.labelSize);
+  const side = pos === 'left' || pos === 'right';
+  // Wrapped as it's drawn: to about the item's width (a footprint unit is ~TILE px across in 2D).
+  const lines = side ? wrapText(n.label!, (SIDE_LABEL_W * font) / LABEL_FONT, font, LABEL_LINES) : labelLines(n.label!, n.w * TILE, font);
+  const subFont = sublabelFont(font);
+  const sub = n.sublabel?.trim();
+  const widest = Math.max(...lines.map((l) => textWidth(l, font)), sub ? Math.min(textWidth(sub, subFont, 500), labelWrapWidth(n.w * TILE, font)) : 0);
+  const h = (lines.length * font + (sub ? subFont : 0)) * (LABEL_LINE / LABEL_FONT) / TILE;
+  const w = Math.max(1, widest / TILE) / 2 + 0.2;
+  if (pos === 'left') return { x0: n.x - 0.25 - 2 * w, y0: cy - h / 2, x1: n.x - 0.05, y1: cy + h / 2 };
+  if (pos === 'right') return { x0: n.x + n.w + 0.05, y0: cy - h / 2, x1: n.x + n.w + 0.25 + 2 * w, y1: cy + h / 2 };
+  if (pos === 'above') return { x0: cx - w, y0: n.y - 0.4 - h, x1: cx + w, y1: n.y };
+  return { x0: cx - w, y0: n.y + n.d, x1: cx + w, y1: n.y + n.d + 0.4 + h };
 }
+
+/** A connection label a person put in place: Tidy and live routing leave it where it is. */
+export const labelPlaced = (e: DiagramEdge) => e.labelOffset !== undefined;
 
 /** The point a fraction `t` of the way along a polyline, by length. */
 export function pointAlong(pts: Pt[], t: number): Pt {
@@ -540,8 +559,10 @@ export function placeLabels(d: Diagram, only?: ReadonlySet<string>): Diagram {
   // Longest lines first: they have the most room to give.
   const length = (pts: Pt[]) => segs(pts).reduce((t, [p, q]) => t + Math.hypot(q.x - p.x, q.y - p.y), 0);
   // Labels that stay put are in the way of the ones being placed.
-  if (only) for (const l of lines) if (l.e.label && !only.has(l.e.id)) placed.push(labelBox(l.e.label, pointAlong(l.pts, l.e.labelT ?? 0.5)));
-  for (const { e, pts } of [...lines].filter((l) => l.e.label && (!only || only.has(l.e.id))).sort((p, q) => length(q.pts) - length(p.pts))) {
+  // So are labels a person put in place.
+  const moves = (e: DiagramEdge) => !!e.label && !labelPlaced(e) && (!only || only.has(e.id));
+  for (const l of lines) if (l.e.label && !moves(l.e)) placed.push(labelBox(l.e.label, pointAlong(l.pts, l.e.labelT ?? 0.5)));
+  for (const { e, pts } of [...lines].filter((l) => moves(l.e)).sort((p, q) => length(q.pts) - length(p.pts))) {
     let best = { t: 0.5, cost: Infinity };
     for (let t = 0.2; t <= 0.8 + 1e-9; t += 0.05) {
       const box = labelBox(e.label!, pointAlong(pts, t));

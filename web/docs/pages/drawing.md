@@ -12,7 +12,7 @@ A component is anything in your system: a service, a database, a queue, a user. 
 - **Icons** come from the Isometric, AWS, GCP, Azure, Lucide and Images tabs. An icon can be shown as a **Tile** (an icon on a block), **Standing** (a billboard facing you) or **Flat** (lying on the ground).
 - **Text** is a free label for titles and captions.
 
-Select a component to change its label, color, style and size in **Properties**. **To back** and **To front** change which of two overlapping items is drawn on top. **Lock position** stops it from moving by accident.
+Select a component to change its label, color, style and size in **Properties**. Under the label you can add a **Second line** for a technology or version, like `PostgreSQL 16`, which shows in a smaller, quieter type. **Label position** puts the label below the component (the default, or on a block's face in the flat view when it fits), above it, to its left or right, on it, or hides it. **Label size** makes it small, medium or large. Select several components to change all their labels at once. **To back** and **To front** change which of two overlapping items is drawn on top. **Lock position** stops it from moving by accident.
 
 ## Areas
 
@@ -30,7 +30,8 @@ Right-angle and curved connections find their own way around the components in t
 
 Select a connection to set its:
 
-- **Label**, such as `HTTPS`, `SQL` or `publishes OrderPlaced`
+- **Label**, such as `HTTPS`, `SQL` or `publishes OrderPlaced`. Drag the label to slide it along the line or off to one side, or pick **Start**, **Middle** or **End** and **Beside the line**. Once you've placed a label, **Tidy up** and the router leave it where you put it.
+- **Start label** and **End label**: small labels at each end, for cardinality (`1`, `0..*`) or ports (`:443`)
 - **Line style:** solid, dashed or dotted
 - **Routing:** orthogonal, curved or straight
 - **Color and width**, and the arrowheads at its **Start** and **End**

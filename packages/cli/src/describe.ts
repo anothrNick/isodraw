@@ -11,6 +11,7 @@ export interface Outline {
   components: {
     id: string;
     label: string;
+    sublabel?: string;
     kind: string;
     icon?: string;
     area?: string;
@@ -19,7 +20,7 @@ export interface Outline {
     /** A sequence participant: it has a lifeline. */
     lifeline?: true;
   }[];
-  connections: { id: string; from: string; to: string; label?: string; style?: string; doc?: boolean }[];
+  connections: { id: string; from: string; to: string; label?: string; startLabel?: string; endLabel?: string; style?: string; doc?: boolean }[];
   /** Messages between lifelines, top to bottom (not repeated in connections). */
   sequence: { id: string; from: string; to: string; label?: string; kind: MessageKind; doc?: boolean }[];
   /** The presentation: every slide in the diagram, in presenting order, whichever level it's on. */
@@ -69,6 +70,7 @@ export function outline(root: Diagram, meta: { title: string; version: number },
       .map((n) => ({
         id: n.id,
         label: nodeTitle(n),
+        ...(n.sublabel ? { sublabel: n.sublabel } : {}),
         kind: n.kind === 'image' ? 'icon' : KIND_NAMES[n.kind].toLowerCase(),
         ...(iconName(n) ? { icon: iconName(n) } : {}),
         ...(areaOf(n) ? { area: areaOf(n) } : {}),
@@ -100,6 +102,8 @@ export function outline(root: Diagram, meta: { title: string; version: number },
       from: e.from,
       to: e.to,
       ...(e.label ? { label: e.label } : {}),
+      ...(e.startLabel ? { startLabel: e.startLabel } : {}),
+      ...(e.endLabel ? { endLabel: e.endLabel } : {}),
       ...(e.lineStyle && e.lineStyle !== 'solid' ? { style: e.lineStyle } : {}),
       ...(e.doc?.trim() ? { doc: true } : {}),
     })),
@@ -123,12 +127,13 @@ export function describeText(o: Outline): string {
     if (c.detail) bits.push(`detail diagram: ${c.detail.items} items`);
     if (c.lifeline) bits.push('lifeline');
     bits.push(c.doc ? `doc ${c.doc.chars} chars ${quote(c.doc.firstLine)}` : 'no doc');
-    out.push(`- ${c.id} "${c.label}" (${bits.join('; ')})`);
+    out.push(`- ${c.id} "${c.label}"${c.sublabel ? ` · ${c.sublabel}` : ''} (${bits.join('; ')})`);
   }
   if (!o.components.length) out.push('- (none)');
   out.push('', `## Connections (${o.connections.length})`);
   for (const e of o.connections) {
-    out.push(`- ${e.from} → ${e.to}${e.label ? ` "${e.label}"` : ''}${e.style ? ` (${e.style})` : ''}${e.doc ? ' [doc]' : ''}  id ${e.id}`);
+    const ends = e.startLabel || e.endLabel ? ` [${e.startLabel ?? ''} … ${e.endLabel ?? ''}]` : '';
+    out.push(`- ${e.from} → ${e.to}${e.label ? ` "${e.label}"` : ''}${ends}${e.style ? ` (${e.style})` : ''}${e.doc ? ' [doc]' : ''}  id ${e.id}`);
   }
   if (!o.connections.length) out.push('- (none)');
   if (o.sequence.length) {

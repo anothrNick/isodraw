@@ -27,11 +27,12 @@ Usage: isodraw <command> [options]   (add --json to any command for JSON output)
   docs get <diagram> [--item X] [--level a/b]
   docs set <diagram> [--item X] [--level a/b] [--file doc.md]   (or Markdown on stdin)
 
-  nodes add <diagram> --label L [--kind K] [--icon T] [--in AREA] [--near ITEM] [--doc-file F]
-  nodes update <diagram> <item> [--label L] [--color #hex] [--kind K] [--icon T]
+  nodes add <diagram> --label L [--kind K] [--icon T] [--in AREA] [--near ITEM] [--doc-file F] [label options]
+  nodes update <diagram> <item> [--label L] [--color #hex] [--kind K] [--icon T] [label options]
+      label options: --sublabel "PostgreSQL 16"  --label-position below|above|left|right|inside|hidden|default  --label-size s|m|l
   nodes remove <diagram> <item>
-  edges add <diagram> <from> <to> [--label L] [--style solid|dashed|dotted]
-  edges update <diagram> <from> <to> [--label L] [--style S]
+  edges add <diagram> <from> <to> [--label L] [--style solid|dashed|dotted] [--start-label 1] [--end-label 0..*]
+  edges update <diagram> <from> <to> [--label L] [--style S] [--start-label L] [--end-label L]
   edges remove <diagram> <from> <to>
   apply <diagram> --file changes.json [--dry-run]
   layout <diagram> [--level a/b]  Lay out a level in columns by flow (moves everything on it)
@@ -57,6 +58,11 @@ const { values: opt, positionals: args } = parseArgs({
     level: { type: 'string' },
     item: { type: 'string' },
     label: { type: 'string' },
+    sublabel: { type: 'string' },
+    'label-position': { type: 'string' },
+    'label-size': { type: 'string' },
+    'start-label': { type: 'string' },
+    'end-label': { type: 'string' },
     kind: { type: 'string' },
     icon: { type: 'string' },
     color: { type: 'string' },
@@ -86,6 +92,17 @@ function out(data: unknown, text?: string) {
 function need(v: string | undefined, what: string): string {
   if (!v) throw new CliError(`Missing ${what}. Run \`isodraw --help\` for usage.`);
   return v;
+}
+
+/** --sublabel, --label-position and --label-size as op fields ("default" puts position or size back). */
+function labelOpts() {
+  const pos = opt['label-position'];
+  const size = opt['label-size'];
+  return {
+    ...(opt.sublabel !== undefined ? { sublabel: opt.sublabel } : {}),
+    ...(pos !== undefined ? { labelPosition: (pos === 'default' ? null : pos) as never } : {}),
+    ...(size !== undefined ? { labelSize: (size === 'default' ? null : size) as never } : {}),
+  };
 }
 
 async function readInput(file?: string): Promise<string> {
@@ -229,6 +246,7 @@ async function main() {
             ...(opt.in ? { in: opt.in } : {}),
             ...(opt.near ? { near: opt.near } : {}),
             ...(opt['doc-file'] ? { doc: readFileSync(opt['doc-file'], 'utf8') } : {}),
+            ...labelOpts(),
           },
         ]);
       }
@@ -241,6 +259,7 @@ async function main() {
             ...(opt.color ? { color: opt.color } : {}),
             ...(opt.kind ? { kind: opt.kind as never } : {}),
             ...(opt.icon ? { icon: opt.icon } : {}),
+            ...labelOpts(),
           },
         ]);
       }
@@ -254,8 +273,12 @@ async function main() {
       const to = need(rest[2], 'the "to" item');
       const style = opt.style as 'solid' | 'dashed' | 'dotted' | undefined;
       if (style && !['solid', 'dashed', 'dotted'].includes(style)) throw new CliError('--style is solid, dashed or dotted.');
-      if (sub === 'add') return change(ref, [{ op: 'addEdge', from, to, ...(opt.label ? { label: opt.label } : {}), ...(style ? { style } : {}) }]);
-      if (sub === 'update') return change(ref, [{ op: 'updateEdge', from, to, ...(opt.label !== undefined ? { label: opt.label } : {}), ...(style ? { style } : {}) }]);
+      const ends = {
+        ...(opt['start-label'] !== undefined ? { startLabel: opt['start-label'] } : {}),
+        ...(opt['end-label'] !== undefined ? { endLabel: opt['end-label'] } : {}),
+      };
+      if (sub === 'add') return change(ref, [{ op: 'addEdge', from, to, ...(opt.label ? { label: opt.label } : {}), ...(style ? { style } : {}), ...ends }]);
+      if (sub === 'update') return change(ref, [{ op: 'updateEdge', from, to, ...(opt.label !== undefined ? { label: opt.label } : {}), ...(style ? { style } : {}), ...ends }]);
       if (sub === 'remove') return change(ref, [{ op: 'removeEdge', from, to }]);
       break;
     }

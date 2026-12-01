@@ -63,6 +63,22 @@ const Message = z.object({
   doc: z.string().optional().describe('Its Markdown doc: why this step happens.'),
 });
 
+/** How an item's label is shown. */
+const labelFields = {
+  sublabel: z.string().optional().describe('A second, quieter line under the label: a technology or version, like "PostgreSQL 16". "" removes it.'),
+  labelPosition: z
+    .enum(['below', 'above', 'left', 'right', 'inside', 'hidden'])
+    .nullable()
+    .optional()
+    .describe('Where the label sits (default: below, or on a flat block when it fits). null goes back to the default.'),
+  labelSize: z.enum(['s', 'm', 'l']).nullable().optional().describe('Label size; default m.'),
+};
+/** Small labels at a connection's ends. */
+const endLabels = {
+  startLabel: z.string().optional().describe('A small label at the "from" end, like "1" or ":443". "" removes it.'),
+  endLabel: z.string().optional().describe('A small label at the "to" end, like "0..*". "" removes it.'),
+};
+
 /** The change list `apply_changes` takes: the CLI's apply format. Items are named by id or label. */
 const Change = z.discriminatedUnion('op', [
   z.object({
@@ -75,6 +91,7 @@ const Change = z.discriminatedUnion('op', [
     in: z.string().optional().describe('An area to put it in.'),
     near: z.string().optional().describe('An item to put it next to.'),
     doc: z.string().optional().describe('Its Markdown doc.'),
+    ...labelFields,
     ...at,
   }),
   z.object({
@@ -85,11 +102,12 @@ const Change = z.discriminatedUnion('op', [
     kind: NodeKind.optional(),
     icon: z.string().optional(),
     lifeline: z.number().nullable().optional().describe('Give it a lifeline this long (a sequence participant, ~10–30), or null to take it away along with its messages.'),
+    ...labelFields,
     ...at,
   }),
   z.object({ op: z.literal('removeNode'), item: z.string().describe('Also removes its connections.'), ...at }),
-  z.object({ op: z.literal('addEdge'), from: z.string(), to: z.string(), label: z.string().optional(), style: LineStyle.optional(), ...at }),
-  z.object({ op: z.literal('updateEdge'), from: z.string(), to: z.string(), label: z.string().optional(), style: LineStyle.optional(), ...at }),
+  z.object({ op: z.literal('addEdge'), from: z.string(), to: z.string(), label: z.string().optional(), style: LineStyle.optional(), ...endLabels, ...at }),
+  z.object({ op: z.literal('updateEdge'), from: z.string(), to: z.string(), label: z.string().optional(), style: LineStyle.optional(), ...endLabels, ...at }),
   z.object({ op: z.literal('removeEdge'), from: z.string(), to: z.string(), ...at }),
   z.object({
     op: z.literal('setDoc'),

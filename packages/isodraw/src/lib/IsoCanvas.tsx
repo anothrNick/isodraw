@@ -6,7 +6,7 @@ import { Projector, TILE, type Pt, center, footprint, isFlat, pointsAttr, rectPo
 import { containerOf, descendantsOf, isContainer } from './containers';
 import { hasDoc } from './docs';
 import { fitIsoIcon, isIsoIcon } from './isoIcons';
-import { SceneContent, SlideOutline, TargetHighlight, edgeGeometry, isoIconRect, labelPoint, standingRect } from './render';
+import { SceneContent, SlideOutline, TargetHighlight, edgeGeometry, isoIconRect, labelPoint, nearestAlong, standingRect } from './render';
 import { isSlide, slideContents } from './slides';
 import {
   SIDES,
@@ -96,6 +96,8 @@ type Drag =
   | { type: 'edgeEnd'; edgeId: string; end: 'from' | 'to'; cursor: Pt; target: string | null }
   | { type: 'segment'; edgeId: string; index: number; start: Pt; base: ResolvedEdge; began: boolean }
   | { type: 'waypoint'; edgeId: string; index: number; began: boolean }
+  /** A connection's label slid along its line or off to one side; `grab` is where on the label the pointer took it. */
+  | { type: 'label'; edgeId: string; start: Pt; grab: Pt; began: boolean }
   | { type: 'marquee'; start: Pt; cur: Pt; additive: string[] };
 
 export const DRAG_MIME = 'application/x-isodraw';
@@ -109,6 +111,9 @@ const ACCENT = 'var(--isd-accent, #2563eb)';
 /** Smart guides: how close (screen px) an edge must come to snap, and the line's color. */
 const GUIDE_PX = 7;
 const GUIDE_COLOR = '#f43f5e';
+/** A dragged connection label: within this many px of its line it sits on the line; it goes no farther off than LABEL_REACH. */
+const LABEL_SNAP = 12;
+const LABEL_REACH = 60;
 
 export function IsoCanvas(props: IsoCanvasProps) {
   const {
@@ -374,6 +379,17 @@ export function IsoCanvas(props: IsoCanvasProps) {
       }
       return;
     }
+    const edgeLabel = closestAttr(e.target, 'data-edge-label');
+    const labelled = edgeLabel ? edgeById.get(edgeLabel) : undefined;
+    const labelEnds = labelled && edgeEnds(labelled);
+    if (labelled && labelEnds && !readOnly && !e.shiftKey) {
+      // Pressing a connection's label picks the connection and can slide the label.
+      onSelectionChange({ nodes: [], edges: [labelled.id] });
+      const s = toScene(e.clientX, e.clientY);
+      const at = labelPoint(labelled, edgeGeometry(labelled, labelEnds[0], labelEnds[1], proj).screen);
+      setDrag({ type: 'label', edgeId: labelled.id, start: s, grab: { x: s.x - at.x, y: s.y - at.y }, began: false });
+      return;
+    }
     if (edgeId) {
       onSelectionChange({ nodes: [], edges: e.shiftKey ? [...selection.edges, edgeId] : [edgeId] });
       return;
@@ -575,6 +591,23 @@ export function IsoCanvas(props: IsoCanvasProps) {
           setDrag({ ...drag, began: true });
         }
         patchEdge(edge.id, { waypoints: edge.waypoints.map((q, i) => (i === drag.index ? p : q)) });
+        break;
+      }
+      case 'label': {
+        const edge = edgeById.get(drag.edgeId);
+        const ends = edge && edgeEnds(edge);
+        if (!edge || !ends) return;
+        const s = toScene(e.clientX, e.clientY);
+        if (!drag.began) {
+          if (Math.hypot(s.x - drag.start.x, s.y - drag.start.y) * camera.zoom < 3) return;
+          props.onBeginChange?.();
+          setDrag({ ...drag, began: true });
+        }
+        const near = nearestAlong(edgeGeometry(edge, ends[0], ends[1], proj).screen, { x: s.x - drag.grab.x, y: s.y - drag.grab.y });
+        // Close to the line it sits on it, and close to the middle it snaps there; never far off.
+        const off = free || Math.abs(near.off) >= LABEL_SNAP ? Math.max(-LABEL_REACH, Math.min(LABEL_REACH, near.off)) : 0;
+        const t = !free && Math.abs(near.t - 0.5) < 0.03 ? 0.5 : near.t;
+        patchEdge(edge.id, { labelT: Math.round(Math.min(1, Math.max(0, t)) * 1000) / 1000, labelOffset: Math.round(off) });
         break;
       }
       case 'marquee': {

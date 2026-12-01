@@ -31,8 +31,12 @@ label is ambiguous the error lists the ids to use.
   Kinds: block, cylinder, hexagon, pyramid, cone, sphere, area, circleArea, text,
   note (a sticky note; the label is its text), frame (a thin titled outline).
 - \`isodraw nodes update <diagram> <item> [--label …] [--color #hex] [--icon …]\`
+  Both take \`--sublabel "PostgreSQL 16"\` (a quieter second line),
+  \`--label-position below|above|left|right|inside|hidden\` and
+  \`--label-size s|m|l\` (\`default\` puts either back).
 - \`isodraw nodes remove <diagram> <item>\` (also removes its connections)
-- \`isodraw edges add <diagram> <from> <to> [--label "SQL"] [--style dashed]\`
+- \`isodraw edges add <diagram> <from> <to> [--label "SQL"] [--style dashed] [--start-label 1] [--end-label "0..*"]\`
+  (\`edges update\` takes the same; an empty value removes a label)
 - \`isodraw edges remove <diagram> <from> <to>\`
 - \`isodraw docs set <diagram> [--item <item>] [--level a/b] --file doc.md\` (or pipe Markdown on stdin)
 - \`isodraw diagrams create --title "…" [--file diagram.json]\`
@@ -51,6 +55,8 @@ follows; leave out "on" for one on its own), addNode, updateNode, removeNode,
 addEdge, updateEdge, removeEdge, setDoc,
 addDetail, addSequence, addMessage, addSlide, updateSlide, orderSlides.
 Every op may have "level": "a/b" (orderSlides works across levels).
+addNode and updateNode take "sublabel", "labelPosition" and "labelSize";
+addEdge and updateEdge take "startLabel" and "endLabel" (as the flags above).
 
 ## Sequence diagrams
 Participants are components with a lifeline; messages are connections down
@@ -139,12 +145,13 @@ export const MCP_GUIDE = `# Using IsoDraw's MCP tools
     [
       {"op": "addNode", "id": "vpc", "label": "VPC", "kind": "area"},
       {"op": "addNode", "id": "api", "label": "API", "icon": "isodraw:server", "in": "vpc", "doc": "The public API."},
-      {"op": "addNode", "id": "db", "label": "Orders", "icon": "isodraw:database", "near": "api"},
+      {"op": "addNode", "id": "db", "label": "Orders", "sublabel": "PostgreSQL 16", "icon": "isodraw:database", "near": "api"},
       {"op": "addEdge", "from": "api", "to": "db", "label": "SQL", "style": "dashed"},
       {"op": "setDoc", "item": "db", "markdown": "Orders and payments."}
     ]
 
 Ops: addNode, updateNode, removeNode, addEdge, updateEdge, removeEdge, setDoc, addNote, addDetail, addSequence, addMessage, addSlide, updateSlide, orderSlides.
+Items also take "sublabel" (a second line, like a version), "labelPosition" (below, above, left, right, inside, hidden) and "labelSize" (s, m, l); connections take "startLabel" and "endLabel" (like "1" and "0..*").
 Never give coordinates: the platform places everything.
 
 ## Presentations

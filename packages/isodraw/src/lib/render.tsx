@@ -20,7 +20,7 @@ import { depthMap, isContainer } from './containers';
 import { ISO_ICON_BOX, imageHref, isIsoIcon, isoIconPlacement, isoIconScale } from './isoIcons';
 import { CANVAS_BG, INK, themedDiagram, useTheme } from './theme';
 import { pointAlong } from './autoRoute';
-import { EDGE_LABEL_FONT, LABEL_FONT, LABEL_LINE, LABEL_LINES, labelLines, pillText, pillWidth, textWidth, truncate, wrapText } from './text';
+import { EDGE_LABEL_FONT, END_LABEL_FONT, END_LABEL_MAX_W, LABEL_FONT, LABEL_LINE, LABEL_LINES, SIDE_LABEL_W, labelFont, labelWrapWidth, pillText, pillWidth, sublabelFont, textWidth, truncate, wrapText } from './text';
 import { isSlide } from './slides';
 import { NOTE_FOLD, NOTE_FONT, NOTE_PAD, noteDepth, noteLines } from './notes';
 import { edgePathD, endMarkerOf, lineStyleOf, polylineLength, resolveEdge, startMarkerOf } from './routing';
@@ -381,50 +381,106 @@ function itemWidthPx(node: DiagramNode, proj: Projector): number {
   return Math.max(...xs) - Math.min(...xs);
 }
 
+/** The screen box of what's drawn for an item: its footprint, its height, and a picture that reaches past them. */
+export function itemScreenBox(node: DiagramNode, proj: Projector): { x0: number; y0: number; x1: number; y1: number } {
+  const top = node.z + (isFlat(node) ? 0 : node.kind === 'sphere' ? Math.min(node.w, node.d) : node.h);
+  const pts: Pt[] = [];
+  for (const q of footprint(node)) pts.push(proj.project(q.x, q.y, node.z), proj.project(q.x, q.y, top));
+  const pic = node.kind === 'image' && isIsoIcon(node.src) ? isoIconRect(node, proj) : standingRect(node, proj);
+  if (pic) pts.push({ x: pic.x, y: pic.y }, { x: pic.x + pic.w, y: pic.y + pic.h });
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
 export interface NodeLabelLayout {
   lines: string[];
-  /** Where the first line's baseline is centered (or, on a face, the middle of the block of lines). */
+  /** The second, quieter line, cut to fit. */
+  sub?: string;
+  /** Where the lines are anchored (x, by `anchor`) and the first line's baseline (y). */
   x: number;
   y: number;
-  /** Drawn on the shape's face (2D solids) rather than below it. */
+  anchor: 'start' | 'middle' | 'end';
+  /** Drawn on the shape's face (2D solids) in the shape's contrast ink, rather than with a halo beside it. */
   inside: boolean;
   /** The widest line, in px. */
   width: number;
+  font: number;
+  line: number;
+  subFont: number;
+  /** Everything the label covers, in scene px. */
+  box: { x: number; y: number; w: number; h: number };
+}
+
+/** A label's lines laid out from the top of the block. */
+function labelBlock(lines: string[], sub: string | undefined, font: number, x: number, top: number, anchor: NodeLabelLayout['anchor'], inside: boolean): NodeLabelLayout {
+  const line = (font * LABEL_LINE) / LABEL_FONT;
+  const subFont = sublabelFont(font);
+  const width = Math.max(...lines.map((l) => textWidth(l, font)), sub ? textWidth(sub, subFont, 500) : 0);
+  const h = lines.length * line + (sub ? (subFont * LABEL_LINE) / LABEL_FONT : 0);
+  const bx = anchor === 'middle' ? x - width / 2 : anchor === 'end' ? x - width : x;
+  return { lines, sub, x, y: top + 0.8 * line, anchor, inside, width, font, line, subFont, box: { x: bx, y: top, w: width, h } };
 }
 
 /**
  * Where and in how many lines an item's label is drawn: wrapped to about the
- * item's width, three lines at most, ending in an ellipsis if it's longer.
- * In 2D, solids carry the label on their face when it fits there.
+ * item's width, three lines at most, ending in an ellipsis if it's longer,
+ * with its sublabel under it. It sits where `labelPosition` says; unset, 2D
+ * solids carry it on their face when it fits there, and everything else below.
  */
 export function nodeLabelLayout(node: DiagramNode, proj: Projector): NodeLabelLayout | null {
   if (!node.label || node.kind === 'text' || node.kind === 'note' || node.kind === 'frame' || node.kind === 'area' || node.kind === 'slide') return null;
-  if (proj.mode === '2d' && INSIDE_LABEL_2D.has(node.kind)) {
+  const pos = node.labelPosition;
+  if (pos === 'hidden') return null;
+  const font = labelFont(node.labelSize);
+  const subFont = sublabelFont(font);
+  const subLine = (subFont * LABEL_LINE) / LABEL_FONT;
+  const line = (font * LABEL_LINE) / LABEL_FONT;
+  const sublabel = node.sublabel?.trim() || undefined;
+  if ((!pos || pos === 'inside') && proj.mode === '2d' && INSIDE_LABEL_2D.has(node.kind)) {
     const pts = footprint(node).map((q) => proj.project(q.x, q.y));
     const fw = Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x));
     const fh = Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y));
     // A round face has less room than its box.
     const room = node.kind === 'block' ? 0.86 : 0.7;
-    const fitLines = Math.max(1, Math.floor((fh * room) / LABEL_LINE));
-    const lines = wrapText(node.label, fw * room, LABEL_FONT, Math.min(LABEL_LINES, fitLines));
-    if (!lines.some((l) => l.endsWith('…') && !node.label!.endsWith('…'))) {
+    const sub = sublabel && fh * room >= line + subLine ? truncate(sublabel, fw * room, subFont, 500) : undefined;
+    const fitLines = Math.max(1, Math.floor((fh * room - (sub ? subLine : 0)) / line));
+    const lines = wrapText(node.label, fw * room, font, Math.min(LABEL_LINES, fitLines));
+    const cut = lines.some((l) => l.endsWith('…') && !node.label!.endsWith('…'));
+    if (pos === 'inside' || (!cut && (sub || !sublabel))) {
       const c = proj.project(center(node).x, center(node).y);
-      return { lines, x: c.x, y: c.y, inside: true, width: Math.max(...lines.map((l) => textWidth(l, LABEL_FONT))) };
+      const h = lines.length * line + (sub ? subLine : 0);
+      return labelBlock(lines, sub, font, c.x, c.y - h / 2, 'middle', true);
     }
   }
+  const box = itemScreenBox(node, proj);
+  if (pos === 'left' || pos === 'right') {
+    const max = (SIDE_LABEL_W * font) / LABEL_FONT;
+    const lines = wrapText(node.label, max, font, LABEL_LINES);
+    const sub = sublabel && truncate(sublabel, max, subFont, 500);
+    const h = lines.length * line + (sub ? subLine : 0);
+    const midY = (box.y0 + box.y1) / 2;
+    return pos === 'left' ? labelBlock(lines, sub, font, box.x0 - 8, midY - h / 2, 'end', false) : labelBlock(lines, sub, font, box.x1 + 8, midY - h / 2, 'start', false);
+  }
+  const wrap = labelWrapWidth(itemWidthPx(node, proj), font);
+  const lines = wrapText(node.label, wrap, font, LABEL_LINES);
+  const sub = sublabel && truncate(sublabel, wrap, subFont, 500);
+  const h = lines.length * line + (sub ? subLine : 0);
+  if (pos === 'inside') return labelBlock(lines, sub, font, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2 - h / 2, 'middle', false);
+  if (pos === 'above') return labelBlock(lines, sub, font, (box.x0 + box.x1) / 2, box.y0 - 6 - h, 'middle', false);
   const a = labelAnchor(node, proj);
-  const lines = labelLines(node.label, itemWidthPx(node, proj));
-  return { lines, x: a.x, y: a.y, inside: false, width: Math.max(...lines.map((l) => textWidth(l, LABEL_FONT))) };
+  return labelBlock(lines, sub, font, a.x, a.y - 0.8 * LABEL_LINE, 'middle', false);
 }
 
 function Label({ node, proj }: { node: DiagramNode; proj: Projector }) {
   const theme = useTheme();
   // Text and notes carry their own text; a frame's title is its tab.
-  if (!node.label || node.kind === 'text' || node.kind === 'note' || node.kind === 'frame') return null;
+  if (!node.label || node.kind === 'text' || node.kind === 'note' || node.kind === 'frame' || node.labelPosition === 'hidden') return null;
   if (node.kind === 'area') {
     // Area labels sit inside the (upright) top-left corner, painted on the ground, cut to the area's width.
     const f = uprightFrame(node, proj, 'flip');
-    const shown = truncate(node.label, Math.max(TILE, (f.w - 0.6) * TILE), 13, 700);
+    const size = (13 * labelFont(node.labelSize)) / LABEL_FONT;
+    const shown = truncate(node.label, Math.max(TILE, (f.w - 0.6) * TILE), size, 700);
     return (
       <Ground proj={proj} z={node.z}>
         <text
@@ -432,7 +488,7 @@ function Label({ node, proj }: { node: DiagramNode; proj: Projector }) {
           transform={f.transform}
           x={(f.cx - f.w / 2 + 0.3) * TILE}
           y={(f.cy - f.d / 2 + 0.3) * TILE}
-          fontSize={13}
+          fontSize={size}
           fontWeight={700}
           dominantBaseline="hanging"
           fill={node.labelColor ?? shade(node.color, theme === 'dark' ? 1.5 : 0.6)}
@@ -446,48 +502,33 @@ function Label({ node, proj }: { node: DiagramNode; proj: Projector }) {
   }
   const l = nodeLabelLayout(node, proj);
   if (!l) return null;
-  const cut = l.lines.join(' ') !== node.label.replace(/\s+/g, ' ');
-  const tspans = l.lines.map((line, i) => (
-    <tspan key={i} x={l.x} dy={i === 0 ? 0 : LABEL_LINE}>
-      {line}
-    </tspan>
-  ));
-  if (l.inside) {
-    return (
-      <text
-        data-label-of={node.id}
-        x={l.x}
-        y={l.y - ((l.lines.length - 1) * LABEL_LINE) / 2}
-        fontSize={LABEL_FONT}
-        fontWeight={600}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fill={node.labelColor ?? contrastText(node.color)}
-        style={{ userSelect: 'none' }}
-        pointerEvents="none"
-      >
-        {cut && <title>{node.label}</title>}
-        {tspans}
-      </text>
-    );
-  }
+  const sublabel = node.sublabel?.trim();
+  const cut = l.lines.join(' ') !== node.label.replace(/\s+/g, ' ') || (!!sublabel && l.sub !== sublabel);
+  const ink = node.labelColor ?? (l.inside ? contrastText(node.color) : INK[theme].text);
   return (
     <text
-        data-label-of={node.id}
+      data-label-of={node.id}
       x={l.x}
       y={l.y}
-      fontSize={LABEL_FONT}
+      fontSize={l.font}
       fontWeight={600}
-      textAnchor="middle"
-      fill={node.labelColor ?? INK[theme].text}
-      stroke={INK[theme].halo}
-      strokeWidth={3}
-      strokeLinejoin="round"
-      paintOrder="stroke"
-      style={{ userSelect: 'none' }} pointerEvents="none"
+      textAnchor={l.anchor}
+      fill={ink}
+      {...(l.inside ? {} : { stroke: INK[theme].halo, strokeWidth: 3, strokeLinejoin: 'round' as const, paintOrder: 'stroke' })}
+      style={{ userSelect: 'none' }}
+      pointerEvents="none"
     >
-      {cut && <title>{node.label}</title>}
-      {tspans}
+      {cut && <title>{sublabel ? `${node.label}\n${sublabel}` : node.label}</title>}
+      {l.lines.map((line, i) => (
+        <tspan key={i} x={l.x} dy={i === 0 ? 0 : l.line}>
+          {line}
+        </tspan>
+      ))}
+      {l.sub && (
+        <tspan x={l.x} dy={l.lines.length ? (l.subFont * LABEL_LINE) / LABEL_FONT : 0} fontSize={l.subFont} fontWeight={500} fillOpacity={0.72}>
+          {l.sub}
+        </tspan>
+      )}
     </text>
   );
 }
@@ -545,7 +586,64 @@ export function NodeShape({ node, proj, idPrefix }: { node: DiagramNode; proj: P
 export const midpoint = (pts: Pt[]): Pt => pointAlong(pts, 0.5);
 
 /** Where a connection's label (and its doc badge) sits on its drawn line. */
-export const labelPoint = (edge: DiagramEdge, screen: Pt[]): Pt => pointAlong(screen, edge.labelT ?? 0.5);
+export const labelPoint = (edge: DiagramEdge, screen: Pt[]): Pt => {
+  const f = frameAlong(screen, edge.labelT ?? 0.5);
+  const off = edge.labelOffset ?? 0;
+  return { x: f.p.x + f.n.x * off, y: f.p.y + f.n.y * off };
+};
+
+/**
+ * The point a fraction `t` of the way along a polyline (by length), and the
+ * unit normal of the stretch it's on: to the right of the direction of travel
+ * on screen (below a line drawn left to right).
+ */
+export function frameAlong(pts: Pt[], t: number): { p: Pt; n: Pt; length: number } {
+  const lens = pts.slice(1).map((q, i) => Math.hypot(q.x - pts[i].x, q.y - pts[i].y));
+  const length = lens.reduce((a, b) => a + b, 0);
+  let left = length * Math.min(1, Math.max(0, t));
+  for (let i = 0; i < lens.length; i++) {
+    if (lens[i] > 0 && (left <= lens[i] || i === lens.length - 1)) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const k = Math.min(1, left / lens[i]);
+      const ux = (b.x - a.x) / lens[i];
+      const uy = (b.y - a.y) / lens[i];
+      return { p: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }, n: { x: -uy, y: ux }, length };
+    }
+    left -= lens[i];
+  }
+  return { p: pts[0] ?? { x: 0, y: 0 }, n: { x: 0, y: 1 }, length };
+}
+
+/** The nearest spot on a polyline to `p`: how far along it (0..1 by length) and how far off it, signed as `frameAlong`'s normal. */
+export function nearestAlong(pts: Pt[], p: Pt): { t: number; off: number } {
+  const lens = pts.slice(1).map((q, i) => Math.hypot(q.x - pts[i].x, q.y - pts[i].y));
+  const total = lens.reduce((a, b) => a + b, 0) || 1;
+  let best = { d: Infinity, t: 0.5, off: 0 };
+  let walked = 0;
+  for (let i = 0; i < lens.length; i++) {
+    const a = pts[i];
+    const len = lens[i];
+    if (len > 0) {
+      const ux = (pts[i + 1].x - a.x) / len;
+      const uy = (pts[i + 1].y - a.y) / len;
+      const k = Math.max(0, Math.min(len, (p.x - a.x) * ux + (p.y - a.y) * uy));
+      const qx = a.x + ux * k;
+      const qy = a.y + uy * k;
+      const d = Math.hypot(p.x - qx, p.y - qy);
+      if (d < best.d) best = { d, t: (walked + k) / total, off: (p.x - qx) * -uy + (p.y - qy) * ux };
+    }
+    walked += len;
+  }
+  return { t: best.t, off: best.off };
+}
+
+/** How text beside a line is anchored so it reads outward from `dir` (the side it's on). */
+function besideText(dir: Pt): { textAnchor: 'start' | 'middle' | 'end'; dy: number } {
+  if (dir.x > 0.5) return { textAnchor: 'start', dy: 0 };
+  if (dir.x < -0.5) return { textAnchor: 'end', dy: 0 };
+  return { textAnchor: 'middle', dy: dir.y > 0 ? 5 : -5 };
+}
 
 /** Scene-space geometry of an edge: path data, projected points and length. */
 /** Convex hull of screen points (monotone chain), for outlining a solid. */
@@ -811,17 +909,79 @@ export function EdgeShape({
 
 export function EdgeLabel({ edge, a, b, proj }: { edge: DiagramEdge; a: DiagramNode; b: DiagramNode; proj: Projector }) {
   const theme = useTheme();
-  if (!edge.label) return null;
-  const mid = labelPoint(edge, edgeGeometry(edge, a, b, proj).screen);
-  const labelW = pillWidth(edge.label);
-  const shown = pillText(edge.label);
-  return (
-    <g data-edge-id={edge.id}>
-      <rect x={mid.x - labelW / 2} y={mid.y - 9} width={labelW} height={18} rx={9} fill={INK[theme].chip} stroke={edge.color} strokeWidth={1} />
-      <text x={mid.x} y={mid.y} fontSize={EDGE_LABEL_FONT} fontWeight={600} textAnchor="middle" dominantBaseline="central" fill={INK[theme].text}>
-        {shown !== edge.label && <title>{edge.label}</title>}
+  if (!edge.label && !edge.startLabel && !edge.endLabel) return null;
+  const screen = edgeGeometry(edge, a, b, proj).screen;
+  const halo = { stroke: INK[theme].halo, strokeWidth: 3, strokeLinejoin: 'round' as const, paintOrder: 'stroke' };
+  // Labels at the ends: a little way along the line, off to one side.
+  const ends = ([['start', edge.startLabel], ['end', edge.endLabel]] as const).map(([which, text]) => {
+    if (!text) return null;
+    const total = frameAlong(screen, 0).length || 1;
+    const along = Math.min(0.45, 22 / total);
+    const f = frameAlong(screen, which === 'start' ? along : 1 - along);
+    const t = besideText(f.n);
+    const shown = truncate(text, END_LABEL_MAX_W, END_LABEL_FONT);
+    return (
+      <text
+        key={which}
+        data-end-label={`${edge.id}:${which}`}
+        x={f.p.x + f.n.x * 9}
+        y={f.p.y + f.n.y * 9 + t.dy}
+        fontSize={END_LABEL_FONT}
+        fontWeight={600}
+        textAnchor={t.textAnchor}
+        dominantBaseline="central"
+        fill={INK[theme].text}
+        {...halo}
+      >
+        {shown !== text && <title>{text}</title>}
         {shown}
       </text>
+    );
+  });
+  let main: ReactNode = null;
+  if (edge.label) {
+    const shown = pillText(edge.label);
+    const off = edge.labelOffset ?? 0;
+    const title = shown !== edge.label && <title>{edge.label}</title>;
+    if (Math.abs(off) >= 1) {
+      // Beside the line: plain text with a halo, reading away from the line.
+      const f = frameAlong(screen, edge.labelT ?? 0.5);
+      const dir = off > 0 ? f.n : { x: -f.n.x, y: -f.n.y };
+      const t = besideText(dir);
+      main = (
+        <text
+          data-edge-label={edge.id}
+          x={f.p.x + f.n.x * off}
+          y={f.p.y + f.n.y * off + t.dy}
+          fontSize={EDGE_LABEL_FONT}
+          fontWeight={600}
+          textAnchor={t.textAnchor}
+          dominantBaseline="central"
+          fill={INK[theme].text}
+          {...halo}
+        >
+          {title}
+          {shown}
+        </text>
+      );
+    } else {
+      const mid = labelPoint(edge, screen);
+      const labelW = pillWidth(edge.label);
+      main = (
+        <g data-edge-label={edge.id}>
+          <rect x={mid.x - labelW / 2} y={mid.y - 9} width={labelW} height={18} rx={9} fill={INK[theme].chip} stroke={edge.color} strokeWidth={1} />
+          <text x={mid.x} y={mid.y} fontSize={EDGE_LABEL_FONT} fontWeight={600} textAnchor="middle" dominantBaseline="central" fill={INK[theme].text}>
+            {title}
+            {shown}
+          </text>
+        </g>
+      );
+    }
+  }
+  return (
+    <g data-edge-id={edge.id}>
+      {main}
+      {ends}
     </g>
   );
 }
@@ -977,10 +1137,7 @@ export function sceneBounds(d: Diagram, proj: Projector, pad = 28): { x: number;
     const top = n.z + (isFlat(n) ? 0 : n.kind === 'sphere' ? Math.min(n.w, n.d) : n.h);
     for (const q of footprint(n)) pts.push(proj.project(q.x, q.y, n.z), proj.project(q.x, q.y, top));
     const l = nodeLabelLayout(n, proj);
-    if (l && !l.inside) {
-      const bottom = l.y + (l.lines.length - 1) * LABEL_LINE + 4;
-      pts.push({ x: l.x - l.width / 2, y: l.y - LABEL_FONT }, { x: l.x + l.width / 2, y: bottom });
-    }
+    if (l && !l.inside) pts.push({ x: l.box.x, y: l.box.y }, { x: l.box.x + l.box.w, y: l.box.y + l.box.h + 2 });
     if (n.lifeline) {
       const t = lineTop(n);
       pts.push(proj.project(t.x, t.y + n.lifeline, n.z));
