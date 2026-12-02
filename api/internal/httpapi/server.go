@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"github.com/anothrNick/isodraw/api/internal/config"
 	"github.com/anothrNick/isodraw/api/internal/email"
 	"github.com/anothrNick/isodraw/api/internal/store"
+	"github.com/anothrNick/isodraw/api/internal/usage"
 )
 
 type Server struct {
@@ -31,13 +33,30 @@ type Server struct {
 	stripe *billing.Stripe
 	// mail sends invites (email.Log only writes them to the log).
 	mail email.Sender
+	// usage counts requests per workspace, surface and action (see usage.go).
+	usage *usage.Counter
 }
 
-func New(cfg config.Config, s *store.Store, a *auth.Auth, files blobs.Store, mail email.Sender) http.Handler {
+// Handler is the server's http.Handler. Stop it after the HTTP server has
+// shut down, so the last usage counts are saved.
+type Handler struct {
+	http.Handler
+	srv  *Server
+	stop context.CancelFunc
+	done chan struct{}
+}
+
+// Stop saves the usage counted since the last save.
+func (h *Handler) Stop() {
+	h.stop()
+	<-h.done
+}
+
+func New(cfg config.Config, s *store.Store, a *auth.Auth, files blobs.Store, mail email.Sender) *Handler {
 	if mail == nil {
 		mail = email.Log{}
 	}
-	srv := &Server{cfg: cfg, store: s, auth: a, files: files, mail: mail}
+	srv := &Server{cfg: cfg, store: s, auth: a, files: files, mail: mail, usage: newUsageCounter(s)}
 	if cfg.StripeSecretKey != "" {
 		srv.stripe = billing.New(cfg.StripeSecretKey)
 		if cfg.StripeAPI != "" {
@@ -88,12 +107,18 @@ func New(cfg config.Config, s *store.Store, a *auth.Auth, files blobs.Store, mai
 	api.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such API route.")
 	})
-	mux.Handle("/api/", noStore(srv.sameOrigin(a.RequireUser(api))))
+	mux.Handle("/api/", noStore(srv.sameOrigin(a.RequireUser(classify(api)))))
 
 	if cfg.WebDir != "" {
 		mux.Handle("/", spa(cfg.WebDir))
 	}
-	return logRequests(mux)
+	ctx, stop := context.WithCancel(context.Background())
+	h := &Handler{Handler: srv.logRequests(mux), srv: srv, stop: stop, done: make(chan struct{})}
+	go func() {
+		defer close(h.done)
+		srv.usage.Run(ctx, time.Minute)
+	}()
+	return h
 }
 
 // ---------- middleware ----------
@@ -132,15 +157,21 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
-func logRequests(next http.Handler) http.Handler {
+// logRequests logs each request and counts its usage. The usage record rides
+// in the context so the layers below can fill it in (see classify).
+func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		ctx, rec := usage.With(r.Context())
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(sw, r)
+		next.ServeHTTP(sw, r.WithContext(ctx))
 		if r.URL.Path == "/healthz" {
 			return
 		}
-		slog.Info("request", "method", r.Method, "path", r.URL.Path, "status", sw.status, "ms", time.Since(start).Milliseconds())
+		elapsed := time.Since(start)
+		s.usage.Add(rec, sw.status, elapsed, start)
+		attrs := append([]any{"method", r.Method, "path", r.URL.Path, "status", sw.status, "ms", elapsed.Milliseconds()}, rec.Fields()...)
+		slog.Info("request", attrs...)
 	})
 }
 

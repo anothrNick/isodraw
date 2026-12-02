@@ -73,7 +73,7 @@ export async function handleMcp(request: Request, opts: { apiOrigin: string; fet
   } catch {
     return withCors(new Response(JSON.stringify({ error: 'temporarily_unavailable' }), { status: 503, headers: { 'Content-Type': 'application/json' } }));
   }
-  const server = createMcpServer(new Client(opts.apiOrigin, token), { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
+  const server = createMcpServer(new Client(opts.apiOrigin, token, 'mcp'), { jsonSchemaValidator: new CfWorkerJsonSchemaValidator() });
   // Stateless: no sessions to keep between requests, and plain JSON answers.
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);

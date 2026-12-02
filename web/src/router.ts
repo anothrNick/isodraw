@@ -35,7 +35,7 @@ export type Route =
   | { page: 'login' | 'signup' | 'verify' | 'forgot' | 'reset' }
   | { page: 'missing' };
 
-export type AdminSection = 'overview' | 'users' | 'workspaces' | 'log';
+export type AdminSection = 'overview' | 'usage' | 'users' | 'workspaces' | 'log';
 
 export function parseRoute(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
@@ -50,7 +50,7 @@ export function parseRoute(path: string): Route {
   // "admin" is reserved too.
   if (parts[0] === 'admin' && parts.length <= 3) {
     if (parts.length === 1) return { page: 'admin', section: 'overview' };
-    if (['users', 'workspaces', 'log'].includes(parts[1]) && (parts.length === 2 || parts[1] !== 'log'))
+    if (['usage', 'users', 'workspaces', 'log'].includes(parts[1]) && (parts.length === 2 || !['log', 'usage'].includes(parts[1])))
       return { page: 'admin', section: parts[1] as AdminSection, id: parts[2] };
   }
   // Also reserved slugs.

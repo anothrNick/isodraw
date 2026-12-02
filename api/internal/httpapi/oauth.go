@@ -29,6 +29,7 @@ import (
 
 	"github.com/anothrNick/isodraw/api/internal/auth"
 	"github.com/anothrNick/isodraw/api/internal/store"
+	"github.com/anothrNick/isodraw/api/internal/usage"
 )
 
 const (
@@ -332,6 +333,7 @@ func (s *Server) oauthApprove(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
+	usage.Event(r.Context(), "app_connected")
 	writeJSON(w, http.StatusOK, map[string]string{"redirect": redirectWith(body.RedirectURI, map[string]string{"code": code, "state": body.State})})
 }
 
@@ -405,7 +407,7 @@ func (s *Server) exchangeToken(w http.ResponseWriter, r *http.Request) {
 		expires = &t
 	}
 	name := c.Name + " (connected " + time.Now().Format("Jan 2") + ")"
-	_, secret, err := s.store.CreateToken(r.Context(), g.UserID, g.OrgID, name, g.Scope, expires)
+	_, secret, err := s.store.CreateAppToken(r.Context(), g.UserID, g.OrgID, name, g.Scope, expires, g.ClientID)
 	if err != nil {
 		internalError(w, err)
 		return

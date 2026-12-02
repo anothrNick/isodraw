@@ -123,6 +123,29 @@ export interface AdminStats {
   imageBytes: number;
 }
 
+export interface UsageTotal {
+  label: string;
+  requests: number;
+  /** Client and server errors. */
+  errors: number;
+  /** Server errors only. */
+  failures: number;
+  avgMs: number;
+  workspaces: number;
+}
+
+export interface UsageSummary {
+  days: number;
+  daily: { day: string; surface: string; requests: number }[];
+  surfaces: UsageTotal[];
+  apps: UsageTotal[];
+  tools: UsageTotal[];
+  events: UsageTotal[];
+  routes: UsageTotal[];
+  /** Busiest workspaces; only across all of them. */
+  workspaces?: { id: string; name: string; requests: number; ai: number; errors: number }[];
+}
+
 export interface SignupCount {
   label: string;
   count: number;
@@ -344,6 +367,9 @@ export const api = {
     updateWorkspace: (id: string, change: { grandfathered?: boolean; plan?: '' | WorkspacePlan; note?: string }) =>
       request<{ workspace: AdminWorkspace; members: Member[]; invites: Invite[]; plan: Plan }>('PATCH', `/api/admin/orgs/${id}`, change),
     events: () => request<{ events: AdminEvent[] }>('GET', '/api/admin/events'),
+    /** API usage counts for the last 7, 30 or 90 days, across every workspace or for one. */
+    usage: (days: 7 | 30 | 90) => request<UsageSummary>('GET', `/api/admin/usage?days=${days}`),
+    workspaceUsage: (id: string, days: 7 | 30 | 90) => request<UsageSummary>('GET', `/api/admin/orgs/${id}/usage?days=${days}`),
     /** Signups in the last 7, 30 or 90 days, by how people found IsoDraw and by the first page they saw. */
     signups: (days: 7 | 30 | 90) =>
       request<{ days: number; total: number; channels: SignupCount[]; landings: SignupCount[] }>('GET', `/api/admin/signups?days=${days}`),

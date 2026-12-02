@@ -8,6 +8,7 @@ import (
 
 	"github.com/anothrNick/isodraw/api/internal/auth"
 	"github.com/anothrNick/isodraw/api/internal/store"
+	"github.com/anothrNick/isodraw/api/internal/usage"
 )
 
 const maxTokenName = 100
@@ -77,6 +78,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
+	usage.Event(r.Context(), "token_created")
 	writeJSON(w, http.StatusCreated, map[string]any{"token": t, "secret": secret})
 }
 

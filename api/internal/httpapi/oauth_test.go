@@ -145,6 +145,20 @@ func TestOAuthFlow(t *testing.T) {
 	if len(out["tokens"].([]any)) != 1 {
 		t.Fatal("the connection shows on the Tokens page")
 	}
+
+	// Its use is counted under the app's name, and the connection as an event.
+	res, out = f.do(req{method: "GET", path: "/api/me", header: map[string]string{"Authorization": "Bearer " + secret, "X-IsoDraw-Client": "mcp/1"}})
+	expect(t, res, 200, out)
+	f.makeAdmin(c)
+	res, out = f.do(req{method: "GET", path: "/api/admin/usage", cookie: c})
+	expect(t, res, 200, out)
+	apps := out["apps"].([]any)
+	if len(apps) != 1 || apps[0].(map[string]any)["label"] != "Claude" || apps[0].(map[string]any)["requests"].(float64) != 2 {
+		t.Fatalf("apps: %v", apps)
+	}
+	if ev := out["events"].([]any); len(ev) != 1 || ev[0].(map[string]any)["label"] != "app_connected" || ev[0].(map[string]any)["requests"].(float64) != 2 {
+		t.Fatalf("events: %v", ev)
+	}
 }
 
 func TestOAuthGuards(t *testing.T) {

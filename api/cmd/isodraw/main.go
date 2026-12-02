@@ -164,9 +164,11 @@ func serve(ctx context.Context, cfg config.Config) error {
 			return err
 		}
 	}
+	handler := httpapi.New(cfg, s, a, files, mail)
+	defer handler.Stop() // saves the last usage counts
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(cfg, s, a, files, mail),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)

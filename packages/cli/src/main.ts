@@ -156,7 +156,7 @@ async function main() {
   switch (cmd) {
     case 'mcp':
       // Runs until the app closes it; stdout belongs to the protocol from here on.
-      return serveStdio(client);
+      return serveStdio(new Client(config.server, config.token, 'mcp-local'));
 
     case 'guide':
       return console.log(GUIDE);

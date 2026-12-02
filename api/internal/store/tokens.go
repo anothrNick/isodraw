@@ -31,6 +31,9 @@ type Token struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	ExpiresAt  *time.Time `json:"expiresAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
+	// App is the AI app the token was issued to by connecting it ("Claude"); empty otherwise.
+	// Only TokenUser fills it, for usage counts.
+	App string `json:"-"`
 }
 
 const tokenCols = `t.id, t.user_id, t.org_id, o.name, t.name, t.scope, t.created_at, t.expires_at, t.last_used_at`
@@ -43,6 +46,12 @@ func scanToken(r pgx.Row, extra ...any) (Token, error) {
 
 // CreateToken makes a token and returns it with its secret, which is shown once and never stored.
 func (s *Store) CreateToken(ctx context.Context, userID, orgID, name string, scope Scope, expiresAt *time.Time) (Token, string, error) {
+	return s.CreateAppToken(ctx, userID, orgID, name, scope, expiresAt, "")
+}
+
+// CreateAppToken is CreateToken for an AI app connecting over OAuth: the token
+// remembers the app (its OAuth client), so its use is counted per app.
+func (s *Store) CreateAppToken(ctx context.Context, userID, orgID, name string, scope Scope, expiresAt *time.Time, clientID string) (Token, string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return Token{}, "", err
@@ -50,24 +59,27 @@ func (s *Store) CreateToken(ctx context.Context, userID, orgID, name string, sco
 	secret := TokenPrefix + base64.RawURLEncoding.EncodeToString(b)
 	t, err := scanToken(s.db.QueryRow(ctx, `
 		with t as (
-		  insert into api_tokens (user_id, org_id, name, scope, token_hash, expires_at)
-		  values ($1, $2, $3, $4, $5, $6) returning *
+		  insert into api_tokens (user_id, org_id, name, scope, token_hash, expires_at, oauth_client_id)
+		  values ($1, $2, $3, $4, $5, $6, nullif($7, '')) returning *
 		)
 		select `+tokenCols+` from t join orgs o on o.id = t.org_id`,
-		userID, orgID, name, scope, hashToken(secret), expiresAt))
+		userID, orgID, name, scope, hashToken(secret), expiresAt, clientID))
 	return t, secret, err
 }
 
 // TokenUser is the user and token behind a secret, or ErrNotFound when it is unknown or expired.
 func (s *Store) TokenUser(ctx context.Context, secret string) (User, Token, error) {
 	var u User
+	var app string
 	t, err := scanToken(s.db.QueryRow(ctx, `
-		select `+tokenCols+`, u.email, u.name
+		select `+tokenCols+`, u.email, u.name, coalesce(c.name, '')
 		from api_tokens t join orgs o on o.id = t.org_id join users u on u.id = t.user_id
-		where t.token_hash = $1 and (t.expires_at is null or t.expires_at > now())`, hashToken(secret)), &u.Email, &u.Name)
+		  left join oauth_clients c on c.id = t.oauth_client_id
+		where t.token_hash = $1 and (t.expires_at is null or t.expires_at > now())`, hashToken(secret)), &u.Email, &u.Name, &app)
 	if err != nil {
 		return u, t, notFound(err)
 	}
+	t.App = app
 	u.ID = t.UserID
 	// Record use, at most once a minute, so the list can show stale tokens.
 	if t.LastUsedAt == nil || time.Since(*t.LastUsedAt) > time.Minute {

@@ -3,6 +3,7 @@ import { ArrowLeft, Infinity as InfinityIcon, Loader2, Plus, Search, ShieldCheck
 import { toast } from 'sonner';
 import { api, formatPrice, type AdminEvent, type AdminUser, type SignupCount, type AdminUserDetail, type AdminWorkspace,
   type WorkspacePlan, type Invite, type Member, type Plan } from './api';
+import { Usage, WorkspaceUsage, RangeToggle } from './AdminUsage';
 import { Loading, Message } from './App';
 import { ago } from './DiagramList';
 import { linkProps, navigate, type AdminSection } from './router';
@@ -43,6 +44,7 @@ export function AdminPage({ section, id }: { section: AdminSection; id?: string 
             {(
               [
                 ['overview', 'Overview', '/admin'],
+                ['usage', 'Usage', '/admin/usage'],
                 ['users', 'Users', '/admin/users'],
                 ['workspaces', 'Workspaces', '/admin/workspaces'],
                 ['log', 'Log', '/admin/log'],
@@ -64,6 +66,8 @@ export function AdminPage({ section, id }: { section: AdminSection; id?: string 
         </div>
         {section === 'overview' ? (
           <Overview />
+        ) : section === 'usage' ? (
+          <Usage />
         ) : section === 'users' ? (
           id ? <UserDetail key={id} id={id} /> : <Users />
         ) : section === 'workspaces' ? (
@@ -128,19 +132,7 @@ function Signups() {
           Signups by source
           {data && <span className="ml-2 font-normal text-muted-foreground">{data.total.toLocaleString()} in the last {data.days} days</span>}
         </h2>
-        <div className="flex rounded-md border p-0.5 text-xs" role="group" aria-label="Time range">
-          {([7, 30, 90] as const).map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={days === d}
-              onClick={() => setDays(d)}
-              className={cn('rounded px-2 py-1 text-muted-foreground', days === d && 'bg-accent font-medium text-foreground')}
-            >
-              {d} days
-            </button>
-          ))}
-        </div>
+        <RangeToggle days={days} onChange={setDays} />
       </div>
       {!data ? (
         <Loading />
@@ -538,6 +530,7 @@ function WorkspaceDetail({ id }: { id: string }) {
           ['Created', new Date(w.createdAt).toLocaleString()],
         ]}
       />
+      <WorkspaceUsage id={w.id} />
       <section className="mt-8">
         <h3 className="mb-3 text-sm font-semibold">Members · {data.members.length}</h3>
         <Table
@@ -933,7 +926,7 @@ function Events({ events }: { events: AdminEvent[] }) {
 
 // ---------- pieces ----------
 
-function Table({
+export function Table({
   head,
   rows,
   empty = 'Nothing here.',

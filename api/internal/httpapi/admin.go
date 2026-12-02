@@ -35,6 +35,8 @@ func (s *Server) adminRoutes(api *http.ServeMux) {
 		"POST /api/admin/orgs":             s.adminCreateOrg,
 		"GET /api/admin/events":            s.adminEvents,
 		"GET /api/admin/signups":           s.adminSignups,
+		"GET /api/admin/usage":             s.adminUsage,
+		"GET /api/admin/orgs/{id}/usage":   s.adminOrgUsage,
 	} {
 		api.HandleFunc(pattern, s.platformAdmin(h))
 	}

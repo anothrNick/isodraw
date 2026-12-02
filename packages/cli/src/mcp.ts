@@ -256,7 +256,14 @@ export function createMcpServer(client: Client, options: Omit<ServerOptions, 'in
     content: [{ type: 'text', text }, ...(await picture(id, levelPath, includeImage))],
   });
 
-  server.registerTool(
+  /** registerTool, labelling each call's API requests with the tool's name for IsoDraw's usage counts. */
+  const register = ((name: string, config: unknown, cb: (...args: unknown[]) => unknown) =>
+    server.registerTool(name, config as never, ((...args: unknown[]) => {
+      client.startTool?.(name); // test fakes may not have it
+      return cb(...args);
+    }) as never)) as typeof server.registerTool;
+
+  register(
     'get_guide',
     {
       title: 'How to use IsoDraw',
@@ -267,7 +274,7 @@ export function createMcpServer(client: Client, options: Omit<ServerOptions, 'in
     () => text(MCP_GUIDE),
   );
 
-  server.registerTool(
+  register(
     'list_diagrams',
     {
       title: 'List diagrams',
@@ -284,7 +291,7 @@ export function createMcpServer(client: Client, options: Omit<ServerOptions, 'in
       }),
   );
 
-  server.registerTool(
+  register(
     'describe_diagram',
     {
       title: 'Describe a diagram',
@@ -301,7 +308,7 @@ export function createMcpServer(client: Client, options: Omit<ServerOptions, 'in
       }),
   );
 
-  server.registerTool(
+  register(
     'get_docs',
     {
       title: 'Read a doc',
@@ -317,7 +324,7 @@ export function createMcpServer(client: Client, options: Omit<ServerOptions, 'in
       }),
   );
 
-  server.registerTool(
+  register(
     'find_icons',
     {
       title: 'Find icons',
@@ -345,7 +352,7 @@ export function createMcpServer(client: Client, options: Omit<ServerOptions, 'in
       }),
   );
 
-  server.registerTool(
+  register(
     'create_diagram',
     {
       title: 'Create a diagram',
@@ -371,7 +378,7 @@ export function createMcpServer(client: Client, options: Omit<ServerOptions, 'in
       }),
   );
 
-  server.registerTool(
+  register(
     'apply_changes',
     {
       title: 'Change a diagram',
@@ -407,7 +414,7 @@ export function createMcpServer(client: Client, options: Omit<ServerOptions, 'in
       }),
   );
 
-  server.registerTool(
+  register(
     'preview_diagram',
     {
       title: 'Show a diagram',
@@ -424,7 +431,7 @@ export function createMcpServer(client: Client, options: Omit<ServerOptions, 'in
       }),
   );
 
-  server.registerTool(
+  register(
     'import_terraform',
     {
       title: 'Import Terraform',

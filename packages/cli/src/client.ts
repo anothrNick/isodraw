@@ -46,11 +46,34 @@ export interface PreviewLinks {
   expiresAt: string;
 }
 
+declare const __VERSION__: string | undefined;
+const VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : '0.0.0';
+
 export class Client {
+  /** The MCP tool being run, and how many API calls it has made, for IsoDraw's usage counts. */
+  private tool?: { name: string; step: number };
+
   constructor(
     readonly server: string,
     private readonly token?: string,
+    /** Which IsoDraw client this is, sent with every call: `cli`, `mcp` (the hosted server) or `mcp-local` (`isodraw mcp`). */
+    private readonly agent = 'cli',
   ) {}
+
+  /** Label the API calls that follow as part of this MCP tool call. */
+  startTool(name: string) {
+    this.tool = { name, step: 0 };
+  }
+
+  /** Headers that tell IsoDraw which client (and tool) made a call. They only label usage. */
+  private usageHeaders(): Record<string, string> {
+    const h: Record<string, string> = { 'X-IsoDraw-Client': `${this.agent}/${VERSION}` };
+    if (this.tool) {
+      h['X-IsoDraw-Tool'] = this.tool.name;
+      h['X-IsoDraw-Tool-Step'] = String(++this.tool.step);
+    }
+    return h;
+  }
 
   async request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
     if (!this.token) throw new CliError('Not signed in. Run `isodraw login`, or set ISODRAW_TOKEN.', 4);
@@ -58,7 +81,7 @@ export class Client {
     try {
       res = await fetch(this.server + path, {
         method,
-        headers: { Authorization: `Bearer ${this.token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+        headers: { Authorization: `Bearer ${this.token}`, ...this.usageHeaders(), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
     } catch (e) {

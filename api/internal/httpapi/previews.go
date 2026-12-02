@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/anothrNick/isodraw/api/internal/store"
+	"github.com/anothrNick/isodraw/api/internal/usage"
 )
 
 // Preview links: a signed, expiring URL to a picture of one diagram level,
@@ -88,6 +89,7 @@ func (s *Server) previewLink(w http.ResponseWriter, r *http.Request) {
 	if level != "" {
 		app += "#in/" + level
 	}
+	usage.Event(r.Context(), "preview_link")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"svg": s.cfg.PublicURL + "/p/" + d.ID + ".svg?" + pq.Encode(),
 		// The same picture as PNG, for apps that don't show SVG (chat apps).

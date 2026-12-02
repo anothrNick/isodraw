@@ -10,6 +10,7 @@ import (
 
 	"github.com/anothrNick/isodraw/api/internal/auth"
 	"github.com/anothrNick/isodraw/api/internal/store"
+	"github.com/anothrNick/isodraw/api/internal/usage"
 )
 
 // MaxContentBytes caps a diagram's JSON. Uploaded images live in workspace image
@@ -72,6 +73,7 @@ func (s *Server) roleIn(r *http.Request, orgID string) (store.Role, error) {
 			return store.Viewer, nil
 		}
 	}
+	usage.SetOrg(r.Context(), orgID) // count the request in this workspace
 	return role, nil
 }
 
@@ -198,6 +200,7 @@ func (s *Server) createDiagram(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("ETag", etag(d.Version))
+	usage.Event(r.Context(), "diagram_created")
 	writeJSON(w, http.StatusCreated, d)
 }
 
