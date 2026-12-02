@@ -34,6 +34,7 @@ func (s *Server) adminRoutes(api *http.ServeMux) {
 		"POST /api/admin/orgs/{id}/delete": s.adminDeleteOrg,
 		"POST /api/admin/orgs":             s.adminCreateOrg,
 		"GET /api/admin/events":            s.adminEvents,
+		"GET /api/admin/signups":           s.adminSignups,
 	} {
 		api.HandleFunc(pattern, s.platformAdmin(h))
 	}
@@ -82,6 +83,23 @@ func (s *Server) adminStats(w http.ResponseWriter, r *http.Request) {
 	}
 	seats := map[string]int{"total": s.cfg.LifetimeSeats, "sold": sold, "pending": pending}
 	writeJSON(w, http.StatusOK, map[string]any{"stats": stats, "events": events, "seats": seats, "checkout": s.stripe != nil})
+}
+
+// adminSignups counts recent signups by how people found IsoDraw (?days=7, 30 or 90).
+func (s *Server) adminSignups(w http.ResponseWriter, r *http.Request) {
+	days := 30
+	switch r.URL.Query().Get("days") {
+	case "7":
+		days = 7
+	case "90":
+		days = 90
+	}
+	total, channels, landings, err := s.store.AdminSignups(r.Context(), days)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"days": days, "total": total, "channels": channels, "landings": landings})
 }
 
 func (s *Server) adminUsers(w http.ResponseWriter, r *http.Request) {

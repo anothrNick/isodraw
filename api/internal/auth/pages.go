@@ -172,7 +172,10 @@ func (a *Auth) Resend(w http.ResponseWriter, r *http.Request) {
 
 // SignIn checks the password and starts a session, the same session the OIDC flow starts.
 func (a *Auth) SignIn(w http.ResponseWriter, r *http.Request) {
-	var b struct{ Email, Password string }
+	var b struct {
+		Email, Password string
+		Source          *Source // how they found IsoDraw, saved if this sign-in creates the account
+	}
 	if !form(w, r, &b) {
 		return
 	}
@@ -203,7 +206,7 @@ func (a *Auth) SignIn(w http.ResponseWriter, r *http.Request) {
 		failWith(w, err)
 		return
 	}
-	if !a.startSession(w, r, id) {
+	if !a.startSession(w, r, id, b.Source) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Infinity as InfinityIcon, Loader2, Plus, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, formatPrice, type AdminEvent, type AdminUser, type AdminUserDetail, type AdminWorkspace,
+import { api, formatPrice, type AdminEvent, type AdminUser, type SignupCount, type AdminUserDetail, type AdminWorkspace,
   type WorkspacePlan, type Invite, type Member, type Plan } from './api';
 import { Loading, Message } from './App';
 import { ago } from './DiagramList';
@@ -100,6 +100,7 @@ function Overview() {
         <Stat label="Diagrams" value={s.diagrams} note="not deleted" />
         <Stat label="Images" value={s.images} note={`${bytes(s.imageBytes)} stored`} />
       </div>
+      <Signups />
       <section className="mt-10">
         <h2 className="mb-3 flex items-baseline justify-between text-sm font-semibold">
           Recent admin changes
@@ -110,6 +111,79 @@ function Overview() {
         <Events events={data.events} />
       </section>
     </>
+  );
+}
+
+/** Signups by how people found IsoDraw, and the first pages they saw. */
+function Signups() {
+  const [days, setDays] = useState<7 | 30 | 90>(30);
+  const [data, setData] = useState<Awaited<ReturnType<typeof api.admin.signups>> | null>(null);
+  useEffect(() => {
+    api.admin.signups(days).then(setData, (e: Error) => toast.error(e.message));
+  }, [days]);
+  return (
+    <section className="mt-10">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold">
+          Signups by source
+          {data && <span className="ml-2 font-normal text-muted-foreground">{data.total.toLocaleString()} in the last {data.days} days</span>}
+        </h2>
+        <div className="flex rounded-md border p-0.5 text-xs" role="group" aria-label="Time range">
+          {([7, 30, 90] as const).map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={days === d}
+              onClick={() => setDays(d)}
+              className={cn('rounded px-2 py-1 text-muted-foreground', days === d && 'bg-accent font-medium text-foreground')}
+            >
+              {d} days
+            </button>
+          ))}
+        </div>
+      </div>
+      {!data ? (
+        <Loading />
+      ) : !data.total ? (
+        <p className="rounded-lg border bg-card px-4 py-6 text-center text-sm text-muted-foreground">No signups in the last {data.days} days.</p>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-[3fr_2fr]">
+          <Counts title="Where they came from" items={data.channels} total={data.total} />
+          <Counts title="First page they saw" items={data.landings} total={data.total} empty="No landing pages recorded yet." mono />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Counts({ title, items, total, empty, mono }: { title: string; items: SignupCount[]; total: number; empty?: string; mono?: boolean }) {
+  const max = Math.max(1, ...items.map((i) => i.count));
+  return (
+    <div className="rounded-lg border bg-card p-4">
+      <h3 className="mb-3 text-xs font-medium text-muted-foreground">{title}</h3>
+      {!items.length ? (
+        <p className="text-sm text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className="space-y-2.5">
+          {items.map((i) => {
+            const share = Math.round((i.count / total) * 100);
+            return (
+              <li key={i.label} title={`${i.label}: ${i.count} of ${total} (${share}%)`}>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className={cn('min-w-0 truncate', mono && 'font-mono text-xs', i.label === 'Not recorded' && 'text-muted-foreground')}>{i.label}</span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    {i.count.toLocaleString()} <span className="text-xs">· {share}%</span>
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 rounded-full bg-muted">
+                  <div className={cn('h-full rounded-full', i.label === 'Not recorded' ? 'bg-muted-foreground/40' : 'bg-primary')} style={{ width: `${(i.count / max) * 100}%` }} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -163,7 +237,7 @@ function Users() {
         <Loading />
       ) : (
         <Table
-          head={['User', 'Joined', 'Last sign-in', 'Workspaces', 'Diagrams']}
+          head={['User', 'Joined', 'Source', 'Last sign-in', 'Workspaces', 'Diagrams']}
           empty="No users match."
           rows={data.users.map((u) => ({
             key: u.id,
@@ -171,6 +245,7 @@ function Users() {
             cells: [
               <UserCell key="u" user={u} />,
               ago(u.createdAt),
+              u.signupChannel ?? '—',
               u.lastLoginAt ? ago(u.lastLoginAt) : '—',
               u.workspaces,
               u.diagrams,
@@ -260,6 +335,7 @@ function UserDetail({ id }: { id: string }) {
       <Facts
         items={[
           ['Joined', new Date(u.createdAt).toLocaleString()],
+          ['Found IsoDraw via', u.signupChannel ?? 'Not recorded'],
           ['Last sign-in', u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'Never'],
           ['Lifetime access', u.lifetimeSince ? `Since ${new Date(u.lifetimeSince).toLocaleDateString()}` : 'No (free plan)'],
           ['Diagrams created', String(u.diagrams)],

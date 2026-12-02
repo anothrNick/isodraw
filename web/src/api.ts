@@ -1,3 +1,4 @@
+import { signupSource } from './attribution';
 import type { Diagram } from 'isodraw';
 
 /** Client for the IsoDraw API. The session cookie rides along; there is no token to manage. */
@@ -122,6 +123,11 @@ export interface AdminStats {
   imageBytes: number;
 }
 
+export interface SignupCount {
+  label: string;
+  count: number;
+}
+
 export interface AdminUser {
   id: string;
   email: string;
@@ -134,6 +140,8 @@ export interface AdminUser {
   diagrams: number;
   /** Their personal workspace's own limit: null follows the default, 0 is no limit. */
   diagramLimit: number | null;
+  /** How they found IsoDraw ("Hacker News", "AI app: Claude"); null from before it was recorded. */
+  signupChannel: string | null;
 }
 
 export interface AdminUserDetail {
@@ -250,7 +258,9 @@ export const authApi = {
     request<{ next: 'verify'; sentTo: string }>('POST', '/auth/signup', { email, password, name }),
   verify: (email: string, code: string) => request<{ ok: true }>('POST', '/auth/verify', { email, code }),
   resend: (email: string) => request<{ sentTo: string }>('POST', '/auth/resend', { email }),
-  signIn: (email: string, password: string) => request<{ ok: true }>('POST', '/auth/signin', { email, password }),
+  /** Also sends how they found IsoDraw, which the API saves only if this sign-in creates the account. */
+  signIn: (email: string, password: string) =>
+    request<{ ok: true }>('POST', '/auth/signin', { email, password, source: signupSource() }),
   forgot: (email: string) => request<{ ok: true }>('POST', '/auth/forgot', { email }),
   reset: (email: string, code: string, password: string) => request<{ ok: true }>('POST', '/auth/reset', { email, code, password }),
 };
@@ -334,6 +344,9 @@ export const api = {
     updateWorkspace: (id: string, change: { grandfathered?: boolean; plan?: '' | WorkspacePlan; note?: string }) =>
       request<{ workspace: AdminWorkspace; members: Member[]; invites: Invite[]; plan: Plan }>('PATCH', `/api/admin/orgs/${id}`, change),
     events: () => request<{ events: AdminEvent[] }>('GET', '/api/admin/events'),
+    /** Signups in the last 7, 30 or 90 days, by how people found IsoDraw and by the first page they saw. */
+    signups: (days: 7 | 30 | 90) =>
+      request<{ days: number; total: number; channels: SignupCount[]; landings: SignupCount[] }>('GET', `/api/admin/signups?days=${days}`),
   },
 
   /** Connecting an AI app to the MCP server (the consent page). */

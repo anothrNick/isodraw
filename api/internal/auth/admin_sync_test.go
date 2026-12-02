@@ -25,7 +25,7 @@ func TestSignInSyncsPlatformAdmin(t *testing.T) {
 	signIn := func(groups []string) bool {
 		t.Helper()
 		w := httptest.NewRecorder()
-		if !a.startSession(w, httptest.NewRequest("POST", "/auth/signin", nil), Identity{Issuer: "iss", Subject: "sub", Email: "ada@example.com", Groups: groups}) {
+		if !a.startSession(w, httptest.NewRequest("POST", "/auth/signin", nil), Identity{Issuer: "iss", Subject: "sub", Email: "ada@example.com", Groups: groups}, nil) {
 			t.Fatal(w.Body.String())
 		}
 		u, err := s.UpsertUser(context.Background(), "iss", "sub", "ada@example.com", "")

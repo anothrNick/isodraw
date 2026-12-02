@@ -183,7 +183,7 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 		name = claims.Username
 	}
 	groups := nonNil(append(claims.Groups, claims.CognitoGroups...))
-	if !a.startSession(w, r, Identity{Issuer: idt.Issuer, Subject: idt.Subject, Email: claims.Email, Name: name, Groups: groups}) {
+	if !a.startSession(w, r, Identity{Issuer: idt.Issuer, Subject: idt.Subject, Email: claims.Email, Name: name, Groups: groups}, nil) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: loginCookie, Path: "/auth", MaxAge: -1})
@@ -193,7 +193,7 @@ func (a *Auth) Callback(w http.ResponseWriter, r *http.Request) {
 // startSession records the sign-in (creating the user and a personal
 // workspace the first time) and sets the session cookie. Both the OIDC
 // redirect and the password pages end here.
-func (a *Auth) startSession(w http.ResponseWriter, r *http.Request, id Identity) bool {
+func (a *Auth) startSession(w http.ResponseWriter, r *http.Request, id Identity, src *Source) bool {
 	ctx := r.Context()
 	u, err := a.store.UpsertUser(ctx, id.Issuer, id.Subject, id.Email, id.Name)
 	if err == nil {
@@ -214,6 +214,9 @@ func (a *Auth) startSession(w http.ResponseWriter, r *http.Request, id Identity)
 		return false
 	}
 	a.setSession(w, token)
+	if u.Created {
+		a.recordSource(ctx, u.ID, src)
+	}
 	if u.Created && a.mail != nil && u.Email != "" {
 		go a.welcome(u)
 	}

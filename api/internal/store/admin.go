@@ -70,16 +70,18 @@ type AdminUser struct {
 	Diagrams      int        `json:"diagrams"`
 	// DiagramLimit is their personal workspace's own limit: nil follows the default, 0 is no limit.
 	DiagramLimit *int `json:"diagramLimit"`
+	// SignupChannel is how they found IsoDraw ("Hacker News", "AI app: Claude"); nil from before it was recorded.
+	SignupChannel *string `json:"signupChannel"`
 }
 
 const adminUserCols = `u.id, u.email, u.name, u.created_at, u.last_login_at, u.lifetime_since, u.platform_admin,
 	(select count(*) from memberships m where m.user_id = u.id),
 	(select count(*) from diagrams d where d.created_by = u.id and d.deleted_at is null),
-	u.diagram_limit`
+	u.diagram_limit, u.signup_channel`
 
 func scanAdminUser(r pgx.Row) (AdminUser, error) {
 	var u AdminUser
-	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.CreatedAt, &u.LastLoginAt, &u.LifetimeSince, &u.PlatformAdmin, &u.Workspaces, &u.Diagrams, &u.DiagramLimit)
+	err := r.Scan(&u.ID, &u.Email, &u.Name, &u.CreatedAt, &u.LastLoginAt, &u.LifetimeSince, &u.PlatformAdmin, &u.Workspaces, &u.Diagrams, &u.DiagramLimit, &u.SignupChannel)
 	return u, err
 }
 
@@ -264,4 +266,40 @@ func (s *Store) DeleteOrg(ctx context.Context, orgID string) (DeletedOrg, error)
 		return err
 	})
 	return d, err
+}
+
+// SignupCount is how many accounts one channel or landing page brought in.
+type SignupCount struct {
+	Label string `json:"label"`
+	Count int    `json:"count"`
+}
+
+// AdminSignups counts the accounts created in the last `days` days by how
+// they found IsoDraw, and by the first page they saw. Accounts from before
+// sources were recorded count as "Not recorded".
+func (s *Store) AdminSignups(ctx context.Context, days int) (total int, channels, landings []SignupCount, err error) {
+	since := time.Now().AddDate(0, 0, -days)
+	if err = s.db.QueryRow(ctx, `select count(*) from users where created_at > $1`, since).Scan(&total); err != nil {
+		return
+	}
+	count := func(q string) ([]SignupCount, error) {
+		rows, err := s.db.Query(ctx, q, since)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, func(r pgx.CollectableRow) (SignupCount, error) {
+			var c SignupCount
+			return c, r.Scan(&c.Label, &c.Count)
+		})
+	}
+	if channels, err = count(`
+		select coalesce(signup_channel, 'Not recorded'), count(*) from users
+		where created_at > $1 group by 1 order by 2 desc, 1 limit 50`); err != nil {
+		return
+	}
+	landings, err = count(`
+		select signup_source->>'landing', count(*) from users
+		where created_at > $1 and coalesce(signup_source->>'landing', '') <> ''
+		group by 1 order by 2 desc, 1 limit 20`)
+	return
 }

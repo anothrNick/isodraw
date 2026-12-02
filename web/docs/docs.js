@@ -13,6 +13,31 @@
     store.set('docs-theme', root.dataset.theme);
   });
 
+  // How they found IsoDraw, for counting signups: the same first-visit note
+  // as the app's src/attribution.ts, kept in this browser until they sign up.
+  try {
+    const KEY = 'isodraw-source';
+    const before = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const fresh = before && Date.now() - Date.parse(before.firstSeen) < 30 * 864e5;
+    const q = new URLSearchParams(location.search);
+    let referrer;
+    try {
+      const host = document.referrer ? new URL(document.referrer).hostname : '';
+      if (host && host !== location.hostname) referrer = host;
+    } catch { /* not a URL */ }
+    const visit = {
+      ref: q.get('ref') || undefined,
+      utmSource: q.get('utm_source') || undefined,
+      utmMedium: q.get('utm_medium') || undefined,
+      utmCampaign: q.get('utm_campaign') || undefined,
+      referrer,
+      landing: location.pathname,
+      firstSeen: new Date().toISOString(),
+    };
+    const tagged = (v) => Boolean(v.ref || v.utmSource || v.referrer);
+    if (!fresh || (!tagged(before) && tagged(visit))) localStorage.setItem(KEY, JSON.stringify(visit));
+  } catch { /* storage blocked */ }
+
   // Screenshots: drop the skeleton once each one loads (or fails, to show the alt text).
   document.querySelectorAll('.shot-frame').forEach((frame) => {
     const img = frame.querySelector('img');

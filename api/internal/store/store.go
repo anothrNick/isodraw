@@ -59,6 +59,13 @@ func (s *Store) UpsertUser(ctx context.Context, issuer, subject, email, name str
 	return u, err
 }
 
+// SetSignupSource saves how a new user found IsoDraw. It only fills an
+// empty record, so a later sign-in can never rewrite it.
+func (s *Store) SetSignupSource(ctx context.Context, userID, channel string, source []byte) error {
+	_, err := s.db.Exec(ctx, `update users set signup_source = $2, signup_channel = $3 where id = $1 and signup_channel is null`, userID, source, channel)
+	return err
+}
+
 // NeedsPasswordReset reports whether the user with this issuer and email was
 // moved without their password and must set a new one before signing in.
 func (s *Store) NeedsPasswordReset(ctx context.Context, issuer, email string) (bool, error) {
