@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CliError, type Client, type DiagramMeta, type StoredDiagram } from './client';
 import type { Diagram } from './lib';
 import { createMcpServer, forTools } from './mcp';
+import { VIEW_KEY, VIEWER_URI, type DiagramView } from './viewerData';
 
 /** A stand-in for the API client: one workspace held in memory. */
 function fakeClient() {
@@ -187,6 +188,38 @@ describe('the MCP server', () => {
     expect(r.images).toEqual([]);
     expect(r.text).toContain('.png?s=x');
     expect(fetched).toEqual([]);
+  });
+
+  it('points the picture tools at the diagram viewer, and serves it', async () => {
+    const { mcp } = await connect();
+    const { tools } = await mcp.listTools();
+    const withUi = tools.filter((t) => (t._meta?.ui as { resourceUri?: string } | undefined)?.resourceUri === VIEWER_URI).map((t) => t.name);
+    expect(withUi.sort()).toEqual(['apply_changes', 'create_diagram', 'import_terraform', 'preview_diagram']);
+    const { contents } = await mcp.readResource({ uri: VIEWER_URI });
+    expect(contents[0].mimeType).toBe('text/html;profile=mcp-app');
+    const html = 'text' in contents[0] ? contents[0].text : '';
+    expect(html).toMatch(/^<!DOCTYPE html>/);
+    expect(html).toContain('Open in IsoDraw');
+  });
+
+  it("gives the viewer the picture and the levels, outside the model's content", async () => {
+    vi.stubGlobal('fetch', async () => new Response(PNG, { headers: { 'content-type': 'image/png' } }));
+    const { mcp, call } = await connect();
+    await call('create_diagram', {
+      title: 'Nested',
+      changes: [
+        { op: 'addNode', id: 'api', label: 'API' },
+        { op: 'addDetail', item: 'api' },
+        { op: 'addNode', id: 'h', label: 'Handler', level: 'api' },
+        { op: 'addDetail', item: 'h', level: 'api' },
+      ],
+    });
+    const top = await mcp.callTool({ name: 'preview_diagram', arguments: { diagram: 'Nested' } });
+    const view = top._meta?.[VIEW_KEY] as DiagramView;
+    expect(view).toMatchObject({ title: 'Nested', svg: expect.stringContaining('.svg'), url: expect.stringContaining('/w/d/'), path: [], inside: [{ id: 'api', label: 'API' }] });
+    expect(JSON.stringify(top.content)).not.toContain('"inside"');
+    const inner = await mcp.callTool({ name: 'preview_diagram', arguments: { diagram: view.id, level: 'api', include_image: false } });
+    expect(inner._meta?.[VIEW_KEY]).toMatchObject({ path: [{ id: 'api', label: 'API' }], inside: [{ id: 'h', label: 'Handler' }] });
   });
 
   it('shows the level a call changed', async () => {

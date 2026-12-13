@@ -13,3 +13,6 @@ playwright-report
 web/public/docs/
 # Built from web/blog by web/blog/build.mjs
 web/public/blog/
+
+# Built from packages/cli/src/viewer by packages/cli/scripts/build-viewer.mjs
+packages/cli/src/viewer.gen.ts
