@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { CliError, type Client, type DiagramMeta, type PreviewLinks } from './client';
 import { describeText, outline } from './describe';
 import { MCP_GUIDE } from './guide';
-import { iconTypes, importTerraform, isTerraformJson, isoIconLibrary, nodeTitle, type Diagram, type LevelPath } from './lib';
+import { iconTypes, importTerraform, isTerraformJson, isoIconLibrary, type Diagram, type LevelPath } from './lib';
 import { applyOps, OpError, parseLevel, readDoc, resolveLevel, type Op } from './ops';
 import { VIEW_KEY, VIEWER_URI, type DiagramView } from './viewerData';
 import { VIEWER_HTML } from './viewer.gen';
@@ -235,25 +235,33 @@ const MCP_APP_MIME = 'text/html;profile=mcp-app';
 /** Tool metadata that has MCP Apps hosts show the result in IsoDraw's diagram viewer. */
 const inViewer = { ui: { resourceUri: VIEWER_URI }, 'ui/resourceUri': VIEWER_URI };
 
-/** The viewer's data for `level` of `root`, drawn at `p`. */
-export function diagramView(id: string, root: Diagram | undefined, level: LevelPath, p: PreviewLinks): DiagramView {
-  const path: DiagramView['path'] = [];
-  let d = root;
-  for (const step of level) {
-    const n = d?.nodes.find((x) => x.id === step);
-    if (!n) break;
-    path.push({ id: n.id, label: nodeTitle(n) || n.id });
-    d = n.detail;
-  }
-  const inside = (d?.nodes ?? []).filter((n) => n.detail).map((n) => ({ id: n.id, label: nodeTitle(n) || n.id }));
-  return { id, title: p.title, svg: p.svg, png: p.png, url: p.url, expiresAt: p.expiresAt, path, inside };
+/** Most a result carries for the viewer, in characters of JSON; hosts refuse results much over a megabyte. */
+const MAX_VIEW = 600_000;
+
+/** A diagram without its docs, at every level. */
+function withoutDocs(d: Diagram): Diagram {
+  return {
+    ...d,
+    doc: undefined,
+    nodes: d.nodes.map((n) => ({ ...n, doc: undefined, ...(n.detail ? { detail: withoutDocs(n.detail) } : {}) })),
+    edges: d.edges.map((e) => ({ ...e, doc: undefined })),
+  };
+}
+
+/** The viewer's data: the whole diagram, open on `level`. Undefined when it's too large to send, even without docs. */
+export function diagramView(id: string, root: Diagram, level: LevelPath, p: Pick<PreviewLinks, 'title' | 'url'>, max = MAX_VIEW): DiagramView | undefined {
+  const view: DiagramView = { id, title: p.title, url: p.url.split('#')[0], level, diagram: root };
+  const fits = (v: DiagramView) => JSON.stringify(v).length <= max;
+  if (fits(view)) return view;
+  const bare: DiagramView = { ...view, diagram: withoutDocs(root), docsLeftOut: true };
+  return fits(bare) ? bare : undefined;
 }
 
 /** IsoDraw's tools on an MCP server, working through `client` (and its token's workspace). */
 export function createMcpServer(
   client: Client,
   options: Omit<ServerOptions, 'instructions'> = {},
-  /** Where else preview pictures may load from in the viewer (the hosted endpoint's own origin). */
+  /** Where else the viewer may load images and Mermaid from (the hosted endpoint's own origin). */
   viewer: { origins?: string[] } = {},
 ): McpServer {
   const server = new McpServer({ name: 'isodraw', title: 'IsoDraw', version: VERSION }, { ...options, instructions: INSTRUCTIONS });
@@ -262,11 +270,11 @@ export function createMcpServer(
    * The picture, for the user to see: the PNG itself, as an image in the result
    * (apps show it, and the model can look at it), and Markdown with the PNG and
    * editor links for the reply. Empty when no link can be made. Hosts that run
-   * MCP Apps draw `view` in IsoDraw's diagram viewer instead.
+   * MCP Apps open `view` in IsoDraw's diagram viewer instead.
    */
   const picture = async (
     id: string,
-    root: Diagram | undefined,
+    root: Diagram,
     levelPath: string[],
     includeImage = true,
   ): Promise<{ content: CallToolResult['content']; view?: DiagramView }> => {
@@ -289,16 +297,17 @@ export function createMcpServer(
   };
 
   /** A tool's text, then the picture, with the viewer's data in _meta. */
-  const withPicture = async (text: string, id: string, root: Diagram | undefined, levelPath: string[], includeImage?: boolean): Promise<CallToolResult> => {
+  const withPicture = async (text: string, id: string, root: Diagram, levelPath: string[], includeImage?: boolean): Promise<CallToolResult> => {
     const { content, view } = await picture(id, root, levelPath, includeImage);
     return { content: [{ type: 'text', text }, ...content], ...(view ? { _meta: { [VIEW_KEY]: view } } : {}) };
   };
 
   // IsoDraw's diagram viewer: one page, served as a ui:// resource, that the
-  // tools showing a diagram point to. Pictures load from IsoDraw itself.
-  const pictureOrigins = [
+  // tools showing a diagram point to. Cloud icons load from jsDelivr, as in the
+  // app; uploaded images and Mermaid from IsoDraw itself.
+  const viewerOrigins = [
     ...new Set(
-      [client.server, ...(viewer.origins ?? [])].flatMap((o) => {
+      ['https://cdn.jsdelivr.net', client.server, ...(viewer.origins ?? [])].flatMap((o) => {
         try {
           return [new URL(o).origin];
         } catch {
@@ -310,14 +319,14 @@ export function createMcpServer(
   server.registerResource(
     'Diagram viewer',
     VIEWER_URI,
-    { title: 'IsoDraw diagram viewer', description: 'Shows a diagram with pan, zoom and its detail levels.', mimeType: MCP_APP_MIME },
+    { title: 'IsoDraw diagram viewer', description: 'An interactive, read-only view of a diagram: pan, zoom and rotate it, go into detail levels, and read its docs.', mimeType: MCP_APP_MIME },
     async () => ({
       contents: [
         {
           uri: VIEWER_URI,
           mimeType: MCP_APP_MIME,
           text: VIEWER_HTML,
-          _meta: { ui: { csp: { resourceDomains: pictureOrigins }, prefersBorder: false } },
+          _meta: { ui: { csp: { resourceDomains: viewerOrigins }, prefersBorder: false } },
         },
       ],
     }),
@@ -433,7 +442,7 @@ export function createMcpServer(
         const created = await client.create(a.title);
         let summary = '';
         let shown: LevelPath = [];
-        let root: Diagram | undefined;
+        let root: Diagram = created.content;
         if (a.changes?.length) {
           const ops = a.changes as Op[];
           const { result } = await client.edit(created.id, async (content) => {

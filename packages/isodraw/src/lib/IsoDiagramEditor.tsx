@@ -77,6 +77,10 @@ export interface IsoDiagramEditorProps {
   title?: string;
   /** Show the toolbar's Present button (default true); hosts with their own can hide it. */
   presentButton?: boolean;
+  /** Offer exports: the toolbar's Export menu and the docs download (default true). Hosts that can't save files can hide them. */
+  exportButton?: boolean;
+  /** What's selected changed, or the level it's on did. */
+  onSelectionChange?: (selection: Selection) => void;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -503,6 +507,10 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  useEffect(() => {
+    props.onSelectionChange?.(selection);
+  }, [selection.nodes.join(' '), selection.edges.join(' '), levelKey(path)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Selecting an item opens the sidebar, on whichever tab was showing.
   useEffect(() => {
@@ -1364,9 +1372,11 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
           </span>
         </div>
         <div className="isd-group">
-          <ToolButton icon="download" label="Export" className="isd-keep-label" active={exportOpen} onClick={() => { setMoreOpen(false); setExportOpen(!exportOpen); }}>
-            Export
-          </ToolButton>
+          {props.exportButton !== false && (
+            <ToolButton icon="download" label="Export" className="isd-keep-label" active={exportOpen} onClick={() => { setMoreOpen(false); setExportOpen(!exportOpen); }}>
+              Export
+            </ToolButton>
+          )}
           <span className="isd-tb-more">
             <ToolButton icon="more" label="More" active={moreOpen} onClick={() => { setExportOpen(false); setMoreOpen(!moreOpen); }} />
           </span>
@@ -1745,7 +1755,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
                   onChange={updateDoc}
                   onNavigate={(t) => navigateTo(t, docsLevel)}
                   onMentionHover={setMentionHover}
-                  onExport={() => void doExport('docs')}
+                  onExport={props.exportButton === false ? undefined : () => void doExport('docs')}
                 />
               </Suspense>
             ) : (

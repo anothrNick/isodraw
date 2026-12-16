@@ -60,7 +60,8 @@ export interface DocsPanelProps {
   onMentionHover?: (target: DocTarget | null) => void;
   /** Show a close button (the panel on its own); left out inside a sidebar that has one. */
   onClose?: () => void;
-  onExport: () => void;
+  /** Download the docs; without it there's no button. */
+  onExport?: () => void;
 }
 
 // ---------- suggestion popups (shared by @ mentions and / commands) ----------
@@ -973,16 +974,18 @@ export default function DocsPanel({
               )}
             </small>
           </div>
-          <button
-            type="button"
-            className="isd-drawer-close"
-            aria-label="Export all docs as Markdown"
-            title="Export all docs as Markdown"
-            onClick={onExport}
-            style={onClose ? { right: 40 } : undefined}
-          >
-            <Icon name="download" />
-          </button>
+          {onExport && (
+            <button
+              type="button"
+              className="isd-drawer-close"
+              aria-label="Export all docs as Markdown"
+              title="Export all docs as Markdown"
+              onClick={onExport}
+              style={onClose ? { right: 40 } : undefined}
+            >
+              <Icon name="download" />
+            </button>
+          )}
           {onClose && (
             <button type="button" className="isd-drawer-close" aria-label="Close docs" onClick={onClose}>
               <Icon name="close" />

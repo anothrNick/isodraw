@@ -16,3 +16,5 @@ web/public/blog/
 
 # Built from packages/cli/src/viewer by packages/cli/scripts/build-viewer.mjs
 packages/cli/src/viewer.gen.ts
+# Built from web/viewer by web's build:mermaid
+web/public/viewer/

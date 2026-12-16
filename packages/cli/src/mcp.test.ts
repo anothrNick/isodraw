@@ -3,7 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CliError, type Client, type DiagramMeta, type StoredDiagram } from './client';
 import type { Diagram } from './lib';
-import { createMcpServer, forTools } from './mcp';
+import { createMcpServer, diagramView, forTools } from './mcp';
 import { VIEW_KEY, VIEWER_URI, type DiagramView } from './viewerData';
 
 /** A stand-in for the API client: one workspace held in memory. */
@@ -202,7 +202,7 @@ describe('the MCP server', () => {
     expect(html).toContain('Open in IsoDraw');
   });
 
-  it("gives the viewer the picture and the levels, outside the model's content", async () => {
+  it("gives the viewer the diagram and the level, outside the model's content", async () => {
     vi.stubGlobal('fetch', async () => new Response(PNG, { headers: { 'content-type': 'image/png' } }));
     const { mcp, call } = await connect();
     await call('create_diagram', {
@@ -216,10 +216,25 @@ describe('the MCP server', () => {
     });
     const top = await mcp.callTool({ name: 'preview_diagram', arguments: { diagram: 'Nested' } });
     const view = top._meta?.[VIEW_KEY] as DiagramView;
-    expect(view).toMatchObject({ title: 'Nested', svg: expect.stringContaining('.svg'), url: expect.stringContaining('/w/d/'), path: [], inside: [{ id: 'api', label: 'API' }] });
-    expect(JSON.stringify(top.content)).not.toContain('"inside"');
+    expect(view).toMatchObject({ title: 'Nested', url: expect.stringContaining('/w/d/'), level: [], diagram: { nodes: [{ id: 'api', detail: { nodes: [{ id: 'h' }] } }] } });
+    expect(JSON.stringify(top.content)).not.toContain('Handler');
     const inner = await mcp.callTool({ name: 'preview_diagram', arguments: { diagram: view.id, level: 'api', include_image: false } });
-    expect(inner._meta?.[VIEW_KEY]).toMatchObject({ path: [{ id: 'api', label: 'API' }], inside: [{ id: 'h', label: 'Handler' }] });
+    expect(inner._meta?.[VIEW_KEY]).toMatchObject({ level: ['api'], diagram: { nodes: [{ id: 'api' }] } });
+  });
+
+  it('leaves docs, then the whole view, out of results that would be too large', () => {
+    const root = {
+      version: 1,
+      doc: 'x'.repeat(500),
+      nodes: [{ id: 'a', kind: 'block', detail: { version: 1, doc: 'y'.repeat(500), nodes: [], edges: [] } }],
+      edges: [{ id: 'e', from: 'a', to: 'a', doc: 'z'.repeat(500) }],
+    } as unknown as Diagram;
+    const p = { title: 'Big', url: 'https://isodraw.test/w/d/1#in/a' };
+    expect(diagramView('1', root, ['a'], p)).toMatchObject({ url: 'https://isodraw.test/w/d/1', level: ['a'], diagram: root });
+    const bare = diagramView('1', root, [], p, 600)!;
+    expect(bare.docsLeftOut).toBe(true);
+    expect(JSON.stringify(bare)).not.toMatch(/xxx|yyy|zzz/);
+    expect(diagramView('1', root, [], p, 100)).toBeUndefined();
   });
 
   it('shows the level a call changed', async () => {

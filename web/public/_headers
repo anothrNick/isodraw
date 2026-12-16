@@ -1,0 +1,3 @@
+# The MCP diagram viewer imports Mermaid from here, inside AI apps' sandboxes.
+/viewer/*
+  Access-Control-Allow-Origin: *
