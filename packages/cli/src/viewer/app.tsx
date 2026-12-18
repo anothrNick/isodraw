@@ -192,6 +192,8 @@ function DiagramPane({ shown: { view, diagram }, theme, full, onToggleFull }: { 
         presentButton={slides}
         // The sandbox can't save files, and the icon sets are only for drawing.
         exportButton={false}
+        slideOutlines={false}
+        statusBar={false}
         awsIcons={false}
         gcpIcons={false}
         azureIcons={false}

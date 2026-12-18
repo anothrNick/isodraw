@@ -81,6 +81,10 @@ export interface IsoDiagramEditorProps {
   exportButton?: boolean;
   /** What's selected changed, or the level it's on did. */
   onSelectionChange?: (selection: Selection) => void;
+  /** Start with slide outlines shown on the canvas (default true); the toolbar can still toggle them. */
+  slideOutlines?: boolean;
+  /** Show the status line in the corner: view, rotation and counts (default true). */
+  statusBar?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -225,7 +229,7 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
   const [tool, setTool] = useState<Tool>('select');
   const [showGrid, setShowGrid] = useState(true);
   /** Slide outlines and badges on the canvas; hide them to see the diagram as others will. */
-  const [showSlides, setShowSlides] = useState(true);
+  const [showSlides, setShowSlides] = useState(props.slideOutlines !== false);
   const [animate, setAnimate] = useState(true);
   /** Style for new connections: follows the last connection you styled. */
   const [edgeStyle, setEdgeStyle] = useState<Partial<DiagramEdge>>({});
@@ -1695,10 +1699,10 @@ export function IsoDiagramEditor(props: IsoDiagramEditorProps) {
               {readOnly ? 'Nothing inside yet.' : 'Nothing inside yet. Add shapes and icons from the palette to draw this component\'s insides.'}
             </div>
           )}
-          <div className="isd-status">
+          {props.statusBar !== false && <div className="isd-status">
             {view === '3d' ? `2.5D · ${['N', 'E', 'S', 'W'][rotation]}` : 'Flat'} · {plural(diagram.nodes.filter((n) => !isSlide(n)).length, 'component')} · {plural(diagram.edges.length, 'connection')}
             {diagram.nodes.some(isSlide) && ` · ${diagram.nodes.filter(isSlide).length} slide${diagram.nodes.filter(isSlide).length === 1 ? '' : 's'}`}
-          </div>
+          </div>}
           {toast && (
             <div className="isd-toast" role="status">
               {toast}
